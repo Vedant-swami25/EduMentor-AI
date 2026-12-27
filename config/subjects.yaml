@@ -1,0 +1,198 @@
+# ============================================
+# EduMentorAI — Curriculum Subjects Configuration
+# Single source of truth for class/board/subject mapping.
+# The backend curriculum API serves this data.
+# ============================================
+
+curriculum:
+  CBSE:
+    class_1:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "evs", name: "EVS", category: "Core" }
+
+    class_2:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "evs", name: "EVS", category: "Core" }
+
+    class_3:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "evs", name: "EVS", category: "Core" }
+
+    class_4:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "evs", name: "EVS", category: "Core" }
+
+    class_5:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "evs", name: "EVS", category: "Core" }
+
+    class_6:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "science", name: "Science", category: "Core" }
+      - { code: "social_science", name: "Social Science", category: "Core" }
+      - { code: "sanskrit", name: "Sanskrit", category: "Language" }
+
+    class_7:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "science", name: "Science", category: "Core" }
+      - { code: "social_science", name: "Social Science", category: "Core" }
+      - { code: "sanskrit", name: "Sanskrit", category: "Language" }
+
+    class_8:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "science", name: "Science", category: "Core" }
+      - { code: "social_science", name: "Social Science", category: "Core" }
+      - { code: "sanskrit", name: "Sanskrit", category: "Language" }
+
+    class_9:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "science", name: "Science", category: "Core" }
+      - { code: "social_science", name: "Social Science", category: "Core" }
+      - { code: "information_technology", name: "Information Technology", category: "Elective" }
+
+    class_10:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics_standard", name: "Mathematics (Standard)", category: "Core" }
+      - { code: "mathematics_basic", name: "Mathematics (Basic)", category: "Core" }
+      - { code: "science", name: "Science", category: "Core" }
+      - { code: "social_science", name: "Social Science", category: "Core" }
+
+    class_11:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "physics", name: "Physics", category: "Science" }
+      - { code: "chemistry", name: "Chemistry", category: "Science" }
+      - { code: "mathematics", name: "Mathematics", category: "Science" }
+      - { code: "biology", name: "Biology", category: "Science" }
+      - { code: "computer_science", name: "Computer Science", category: "Elective" }
+      - { code: "accountancy", name: "Accountancy", category: "Commerce" }
+      - { code: "business_studies", name: "Business Studies", category: "Commerce" }
+      - { code: "economics", name: "Economics", category: "Commerce" }
+      - { code: "history", name: "History", category: "Humanities" }
+      - { code: "political_science", name: "Political Science", category: "Humanities" }
+      - { code: "geography", name: "Geography", category: "Humanities" }
+
+    class_12:
+      - { code: "english", name: "English", category: "Language" }
+      - { code: "physics", name: "Physics", category: "Science" }
+      - { code: "chemistry", name: "Chemistry", category: "Science" }
+      - { code: "mathematics", name: "Mathematics", category: "Science" }
+      - { code: "biology", name: "Biology", category: "Science" }
+      - { code: "computer_science", name: "Computer Science", category: "Elective" }
+      - { code: "accountancy", name: "Accountancy", category: "Commerce" }
+      - { code: "business_studies", name: "Business Studies", category: "Commerce" }
+      - { code: "economics", name: "Economics", category: "Commerce" }
+      - { code: "history", name: "History", category: "Humanities" }
+      - { code: "political_science", name: "Political Science", category: "Humanities" }
+      - { code: "geography", name: "Geography", category: "Humanities" }
+
+  ICSE:
+    class_6:
+      - { code: "english_language", name: "English Language", category: "Language" }
+      - { code: "english_literature", name: "English Literature", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "science_physics", name: "Physics", category: "Science" }
+      - { code: "science_chemistry", name: "Chemistry", category: "Science" }
+      - { code: "science_biology", name: "Biology", category: "Science" }
+      - { code: "history_civics", name: "History & Civics", category: "Social Studies" }
+      - { code: "geography", name: "Geography", category: "Social Studies" }
+      - { code: "computer_applications", name: "Computer Applications", category: "Elective" }
+
+    class_10:
+      - { code: "english_language", name: "English Language", category: "Language" }
+      - { code: "english_literature", name: "English Literature", category: "Language" }
+      - { code: "hindi", name: "Hindi", category: "Language" }
+      - { code: "mathematics", name: "Mathematics", category: "Core" }
+      - { code: "physics", name: "Physics", category: "Science" }
+      - { code: "chemistry", name: "Chemistry", category: "Science" }
+      - { code: "biology", name: "Biology", category: "Science" }
+      - { code: "history_civics", name: "History & Civics", category: "Social Studies" }
+      - { code: "geography", name: "Geography", category: "Social Studies" }
+      - { code: "computer_applications", name: "Computer Applications", category: "Elective" }
+
+  STATE_BOARD:
+    Maharashtra:
+      class_10:
+        - { code: "english", name: "English", category: "Language" }
+        - { code: "hindi", name: "Hindi", category: "Language" }
+        - { code: "marathi", name: "Marathi", category: "Language" }
+        - { code: "mathematics_1", name: "Mathematics Part 1 (Algebra)", category: "Core" }
+        - { code: "mathematics_2", name: "Mathematics Part 2 (Geometry)", category: "Core" }
+        - { code: "science_1", name: "Science Part 1", category: "Core" }
+        - { code: "science_2", name: "Science Part 2", category: "Core" }
+        - { code: "social_sciences_1", name: "History & Political Science", category: "Social Studies" }
+        - { code: "social_sciences_2", name: "Geography", category: "Social Studies" }
+
+    Karnataka:
+      class_10:
+        - { code: "english", name: "English", category: "Language" }
+        - { code: "kannada", name: "Kannada", category: "Language" }
+        - { code: "hindi", name: "Hindi", category: "Language" }
+        - { code: "mathematics", name: "Mathematics", category: "Core" }
+        - { code: "science", name: "Science", category: "Core" }
+        - { code: "social_science", name: "Social Science", category: "Core" }
+
+    Tamil_Nadu:
+      class_10:
+        - { code: "english", name: "English", category: "Language" }
+        - { code: "tamil", name: "Tamil", category: "Language" }
+        - { code: "mathematics", name: "Mathematics", category: "Core" }
+        - { code: "science", name: "Science", category: "Core" }
+        - { code: "social_science", name: "Social Science", category: "Core" }
+
+# State boards available for selection
+states:
+  - { code: "Andhra_Pradesh", name: "Andhra Pradesh" }
+  - { code: "Assam", name: "Assam" }
+  - { code: "Bihar", name: "Bihar" }
+  - { code: "Chhattisgarh", name: "Chhattisgarh" }
+  - { code: "Delhi", name: "Delhi" }
+  - { code: "Goa", name: "Goa" }
+  - { code: "Gujarat", name: "Gujarat" }
+  - { code: "Haryana", name: "Haryana" }
+  - { code: "Himachal_Pradesh", name: "Himachal Pradesh" }
+  - { code: "Jharkhand", name: "Jharkhand" }
+  - { code: "Karnataka", name: "Karnataka" }
+  - { code: "Kerala", name: "Kerala" }
+  - { code: "Madhya_Pradesh", name: "Madhya Pradesh" }
+  - { code: "Maharashtra", name: "Maharashtra" }
+  - { code: "Manipur", name: "Manipur" }
+  - { code: "Meghalaya", name: "Meghalaya" }
+  - { code: "Mizoram", name: "Mizoram" }
+  - { code: "Nagaland", name: "Nagaland" }
+  - { code: "Odisha", name: "Odisha" }
+  - { code: "Punjab", name: "Punjab" }
+  - { code: "Rajasthan", name: "Rajasthan" }
+  - { code: "Sikkim", name: "Sikkim" }
+  - { code: "Tamil_Nadu", name: "Tamil Nadu" }
+  - { code: "Telangana", name: "Telangana" }
+  - { code: "Tripura", name: "Tripura" }
+  - { code: "Uttar_Pradesh", name: "Uttar Pradesh" }
+  - { code: "Uttarakhand", name: "Uttarakhand" }
+  - { code: "West_Bengal", name: "West Bengal" }
+  - { code: "Jammu_Kashmir", name: "Jammu & Kashmir" }
+  - { code: "Ladakh", name: "Ladakh" }
+  - { code: "Chandigarh", name: "Chandigarh" }
+  - { code: "Puducherry", name: "Puducherry" }
+  - { code: "Andaman_Nicobar", name: "Andaman & Nicobar Islands" }
+  - { code: "Dadra_Nagar_Haveli_Daman_Diu", name: "Dadra & Nagar Haveli and Daman & Diu" }
+  - { code: "Lakshadweep", name: "Lakshadweep" }

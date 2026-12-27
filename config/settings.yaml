@@ -1,0 +1,74 @@
+# ============================================
+# EduMentorAI — Application Settings
+# ============================================
+
+app:
+  name: "EduMentorAI"
+  version: "1.0.0"
+  description: "Your Personal AI Teacher"
+
+# Supported languages for teaching
+languages:
+  - { code: "english", name: "English" }
+  - { code: "hindi", name: "Hindi" }
+  - { code: "hinglish", name: "Hinglish" }
+
+# Teaching style options
+teaching_styles:
+  - { code: "simple_explanations", name: "Simple Explanations", description: "Easy to understand language" }
+  - { code: "examples_first", name: "Examples First", description: "Learn through examples and analogies" }
+  - { code: "step_by_step", name: "Step by Step", description: "Detailed walkthrough of concepts" }
+  - { code: "visual", name: "Visual", description: "Diagrams, illustrations, and visual aids" }
+  - { code: "practical", name: "Practical", description: "Hands-on and applied learning" }
+  - { code: "socratic", name: "Question-Based", description: "Learn through guided questions" }
+
+# Available learning time options (minutes)
+learning_time_options:
+  - { code: "5_minutes", label: "5 minutes", minutes: 5 }
+  - { code: "10_minutes", label: "10 minutes", minutes: 10 }
+  - { code: "20_minutes", label: "20 minutes", minutes: 20 }
+  - { code: "30_minutes", label: "30 minutes", minutes: 30 }
+  - { code: "60_minutes", label: "60 minutes", minutes: 60 }
+  - { code: "custom", label: "Custom", minutes: null }
+
+# Depth levels
+depth_levels:
+  - { code: "quick", name: "Quick", description: "Key points only" }
+  - { code: "standard", name: "Standard", description: "Balanced coverage" }
+  - { code: "detailed", name: "Detailed", description: "In-depth explanations" }
+  - { code: "deep", name: "Deep", description: "Comprehensive mastery" }
+
+# Knowledge levels
+knowledge_levels:
+  - { code: "beginner", name: "Beginner", description: "Just starting out" }
+  - { code: "some_basics", name: "Some Basics", description: "Know the fundamentals" }
+  - { code: "intermediate", name: "Intermediate", description: "Decent understanding" }
+  - { code: "advanced", name: "Advanced", description: "Strong knowledge" }
+
+# Learning objectives
+learning_objectives:
+  - { code: "school_exams", name: "School Exams" }
+  - { code: "board_exams", name: "Board Exams" }
+  - { code: "competitive_preparation", name: "Competitive Preparation" }
+  - { code: "concept_understanding", name: "Concept Understanding" }
+  - { code: "homework_help", name: "Homework Help" }
+  - { code: "general_learning", name: "General Learning" }
+  - { code: "other", name: "Other" }
+
+# AI model configuration (locked for future phases — NOT called in Phase 1)
+ai_models:
+  primary:
+    name: "NVIDIA Nemotron 3 Ultra 550B A55B"
+    model_id: "nvidia/nemotron-3-ultra-550b-a55b"
+    role: "Primary teaching and reasoning engine"
+  supporting:
+    - { name: "Mistral", role: "Document parsing, OCR, and RAG specialist" }
+    - { name: "Groq", role: "Fast supporting LLM" }
+    - { name: "Google Gemini", role: "Primarily TTS and future supporting capabilities" }
+
+# Education boards
+boards:
+  - { code: "CBSE", name: "CBSE", description: "Central Board of Secondary Education" }
+  - { code: "ICSE", name: "ICSE", description: "Indian Certificate of Secondary Education" }
+  - { code: "STATE_BOARD", name: "State Board", description: "State-level education board" }
+  - { code: "OTHER", name: "Other", description: "Other board or curriculum" }
