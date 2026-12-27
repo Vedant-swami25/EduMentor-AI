@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Coroutine
@@ -14,12 +15,43 @@ import httpx
 T = TypeVar("T")
 
 
-class ProviderError(RuntimeError):
-    """Base error for AI provider failures."""
+logger = logging.getLogger(__name__)
 
-    def __init__(self, provider: str, message: str, status_code: int | None = None) -> None:
+_SECRET_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE), r"\1<REDACTED>"),
+    (re.compile(r"nvapi-[A-Za-z0-9._\-]+"), "<REDACTED_KEY>"),
+    (re.compile(r"gsk_[A-Za-z0-9._\-]+"), "<REDACTED_KEY>"),
+    (re.compile(r"AQ\.[A-Za-z0-9._\-]{12,}"), "<REDACTED_KEY>"),
+    (re.compile(r"(for account\s+['\"])[^'\"]+(['\"])", re.IGNORECASE), r"\1<REDACTED_ACCOUNT>\2"),
+    (re.compile(r'("account(?:_id)?"\s*:\s*")[^"]+(")', re.IGNORECASE), r'\1<REDACTED_ACCOUNT>\2'),
+)
+
+
+def sanitize_error_detail(raw_text: str, max_len: int = 1000) -> str:
+    """Redact API keys and account identifiers while preserving diagnostic fields."""
+    cleaned = raw_text or ""
+    for pattern, repl in _SECRET_REDACT_PATTERNS:
+        cleaned = pattern.sub(repl, cleaned)
+    return cleaned[:max_len].strip()
+
+
+class ProviderError(RuntimeError):
+    """Base error for AI provider failures.
+
+    ``internal_detail`` holds the sanitized upstream error body for server logs
+    only — it is intentionally excluded from ``str(exc)``.
+    """
+
+    def __init__(
+        self,
+        provider: str,
+        message: str,
+        status_code: int | None = None,
+        internal_detail: str | None = None,
+    ) -> None:
         self.provider = provider
         self.status_code = status_code
+        self.internal_detail = internal_detail
         super().__init__(f"[{provider}] {message}")
 
 
@@ -86,9 +118,27 @@ async def execute_with_retry(
                 if attempt >= max_retries:
                     raise last_exc from exc
             else:
-                # 4xx client errors (except 429) are not retried; never log raw body containing secrets
+                # 4xx client errors (except 429) are not retried.
+                # Preserve sanitized upstream detail internally for logging/diagnostics
+                # without leaking keys, account IDs, or raw bodies into public messages.
+                raw_body = ""
+                try:
+                    raw_body = exc.response.text or ""
+                except Exception:
+                    raw_body = ""
+                safe_detail = sanitize_error_detail(raw_body)
+                if safe_detail:
+                    logger.warning(
+                        "AI provider rejected request provider=%s status=%s detail=%s",
+                        provider,
+                        code,
+                        safe_detail,
+                    )
                 raise ProviderError(
-                    provider, f"Request rejected by provider (HTTP {code}).", status_code=code
+                    provider,
+                    f"Request rejected by provider (HTTP {code}).",
+                    status_code=code,
+                    internal_detail=safe_detail or None,
                 ) from exc
         except httpx.RequestError as exc:
             last_exc = ProviderError(provider, "Network error communicating with provider.")

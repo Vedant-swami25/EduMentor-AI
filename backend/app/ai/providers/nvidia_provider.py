@@ -66,6 +66,7 @@ class NvidiaProvider(BaseAIProvider):
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
+            "stream": False,
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}

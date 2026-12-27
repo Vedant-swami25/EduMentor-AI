@@ -317,6 +317,56 @@ async def test_mistral_embed_validates_1024_dim_and_nvidia_sends_locked_model():
             await mistral.embed_texts(["test"])
 
 
+@pytest.mark.asyncio
+async def test_nvidia_official_payload_and_sanitized_404_no_retry():
+    nvidia = NvidiaProvider(api_key="nvapi-TESTSECRETKEY1234567890", max_retries=3)
+    req = httpx.Request("POST", "https://integrate.api.nvidia.com/v1/chat/completions")
+    res_404 = httpx.Response(
+        404,
+        text=(
+            '{"status":404,"title":"Not Found",'
+            '"detail":"Function \'abc-123\': Not found for account \'ACC_SECRET_ID\' '
+            'using key nvapi-TESTSECRETKEY1234567890"}'
+        ),
+        request=req,
+    )
+    mock_client = AsyncMock()
+    mock_client.post = AsyncMock(side_effect=httpx.HTTPStatusError("404", request=req, response=res_404))
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+
+    with patch("app.ai.providers.nvidia_provider.httpx.AsyncClient", return_value=mock_client):
+        with pytest.raises(ProviderError) as exc_info:
+            await nvidia.generate("Reply OK", temperature=0.0, max_tokens=16, json_mode=False)
+
+    err = exc_info.value
+    # Never retry 404
+    assert mock_client.post.await_count == 1
+    # Verify exact official endpoint, auth header, locked model, and stream=False
+    call_args = mock_client.post.await_args
+    assert call_args.args[0] == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert call_args.kwargs["headers"]["Authorization"] == "Bearer nvapi-TESTSECRETKEY1234567890"
+    assert call_args.kwargs["headers"]["Content-Type"] == "application/json"
+    assert call_args.kwargs["json"]["model"] == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert call_args.kwargs["json"]["stream"] is False
+    assert "response_format" not in call_args.kwargs["json"]
+
+    # Public message must not leak key, account ID, or raw body
+    assert str(err) == "[nvidia] Request rejected by provider (HTTP 404)."
+    assert "ACC_SECRET_ID" not in str(err)
+    assert "TESTSECRETKEY" not in str(err)
+
+    # Internal detail preserves diagnostic title/function ID while redacting secrets/account ID
+    assert err.status_code == 404
+    assert err.internal_detail is not None
+    assert "Not Found" in err.internal_detail
+    assert "abc-123" in err.internal_detail
+    assert "ACC_SECRET_ID" not in err.internal_detail
+    assert "<REDACTED_ACCOUNT>" in err.internal_detail
+    assert "TESTSECRETKEY" not in err.internal_detail
+    assert "<REDACTED_KEY>" in err.internal_detail
+
+
 # ─── Usage Budget & Structured Lesson Validation ───────
 
 @pytest.mark.asyncio
