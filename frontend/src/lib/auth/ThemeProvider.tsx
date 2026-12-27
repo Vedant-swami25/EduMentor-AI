@@ -74,6 +74,14 @@ function getResolvedTheme(theme: Theme): ResolvedTheme {
   return theme === "system" ? getSystemResolved() : theme;
 }
 
+function getResolvedThemeSnapshot(): ResolvedTheme {
+  return getResolvedTheme(getThemeSnapshot());
+}
+
+function getServerResolvedThemeSnapshot(): ResolvedTheme {
+  return "light";
+}
+
 function applyThemeToDocument(resolved: ResolvedTheme) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -107,10 +115,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     getThemeSnapshot,
     getServerThemeSnapshot
   );
-  const resolvedTheme = getResolvedTheme(theme);
+  const resolvedTheme = useSyncExternalStore(
+    subscribeTheme,
+    getResolvedThemeSnapshot,
+    getServerResolvedThemeSnapshot
+  );
 
   useEffect(() => {
-    applyThemeToDocument(resolvedTheme);
+    applyThemeToDocument(getResolvedThemeSnapshot());
   }, [resolvedTheme]);
 
   const setTheme = useCallback((nextTheme: Theme) => {

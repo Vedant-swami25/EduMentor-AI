@@ -57,6 +57,59 @@ describe("Phase 1 Theme System", () => {
     expect(store["edumentor_theme"]).toBe("dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
+
+  it("hydrates without attribute mismatch when OS prefers dark mode", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    const { act } = await import("react");
+
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("dark"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      onchange: null,
+      dispatchEvent: vi.fn(),
+    }));
+    const consoleErr = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const html = renderToString(
+        <ThemeProvider>
+          <ThemeToggle />
+        </ThemeProvider>
+      );
+      const container = document.createElement("div");
+      container.innerHTML = html;
+      document.body.appendChild(container);
+
+      let root: ReturnType<typeof hydrateRoot> | undefined;
+      await act(async () => {
+        root = hydrateRoot(
+          container,
+          <ThemeProvider>
+            <ThemeToggle />
+          </ThemeProvider>
+        );
+      });
+
+      expect(consoleErr).not.toHaveBeenCalled();
+      const btn = container.querySelector("button");
+      expect(btn?.getAttribute("title")).toContain("dark");
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    } finally {
+      consoleErr.mockRestore();
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });
 
 describe("Phase 1 Sidebar Navigation", () => {

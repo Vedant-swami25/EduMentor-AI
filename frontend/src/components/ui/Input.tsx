@@ -25,11 +25,11 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
 
     const borderClasses = {
       default:
-        "border-surface-300 focus:border-primary-500 focus:ring-primary-500/20",
+        "border-surface-300 dark:border-surface-700 focus:border-primary-500 focus:ring-primary-500/20",
       error:
-        "border-danger-400 focus:border-danger-500 focus:ring-danger-500/20",
+        "border-danger-400 dark:border-danger-500 focus:border-danger-500 focus:ring-danger-500/20",
       success:
-        "border-accent-400 focus:border-accent-500 focus:ring-accent-500/20",
+        "border-accent-400 dark:border-accent-500 focus:border-accent-500 focus:ring-accent-500/20",
     };
 
     return (
@@ -37,7 +37,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-sm font-medium text-surface-700"
+            className="block text-sm font-medium text-surface-700 dark:text-surface-200"
           >
             {label}
           </label>
@@ -50,11 +50,11 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             error ? errorId : helperText ? helperId : undefined
           }
           className={`
-            w-full px-4 py-2.5 rounded-xl border bg-white text-surface-900
-            placeholder:text-surface-400
+            w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-surface-950 text-surface-900 dark:text-white
+            placeholder:text-surface-400 dark:placeholder:text-surface-500
             transition-all duration-200
             focus:outline-none focus:ring-4
-            disabled:bg-surface-100 disabled:cursor-not-allowed disabled:opacity-60
+            disabled:bg-surface-100 dark:disabled:bg-surface-900 disabled:cursor-not-allowed disabled:opacity-60
             ${borderClasses[computedVariant]}
             ${className}
           `.trim()}
