@@ -116,7 +116,7 @@ export default function MasteryPage() {
             {/* Misconceptions */}
             {misconceptions.length > 0 && (
               <section className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-5 space-y-3">
-                <h2 className="font-bold text-base">Misconception Log</h2>
+                <h2 className="font-bold text-base">Areas to Strengthen</h2>
                 <div className="space-y-2">
                   {misconceptions.map((m) => (
                     <div
@@ -136,7 +136,9 @@ export default function MasteryPage() {
               </section>
             )}
 
-            <p className="text-xs text-surface-400">{progress.mastery.note}</p>
+            <p className="text-xs text-surface-400">
+              Mastery updates automatically from your checkpoint answers, revision practice, and assessments.
+            </p>
           </>
         )}
       </div>

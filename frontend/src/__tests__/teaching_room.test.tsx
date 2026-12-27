@@ -58,7 +58,7 @@ describe("Phase 2 Teaching Room UI", () => {
     mockListTeachingDocuments.mockResolvedValue({ documents: [], total: 0 });
   });
 
-  it("renders Option A/B, 3 modes, 3 languages, and honest provider status", async () => {
+  it("renders Option A/B, 3 modes, 3 languages, and hides internal AI provider names", async () => {
     render(<TeachingRoomPage />);
 
     expect(screen.getByText("Teaching Room")).toBeInTheDocument();
@@ -72,10 +72,22 @@ describe("Phase 2 Teaching Room UI", () => {
     expect(screen.getByText("Hinglish")).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText("NVIDIA: NOT_CONFIGURED")).toBeInTheDocument();
-      expect(screen.getByText("MISTRAL: NOT_CONFIGURED")).toBeInTheDocument();
-      expect(screen.getByText("GROQ: NOT_CONFIGURED")).toBeInTheDocument();
+      expect(screen.getByText(/Stored privately in your account/i)).toBeInTheDocument();
     });
+
+    const body = document.body.textContent || "";
+    for (const forbidden of [
+      "NVIDIA",
+      "Nemotron",
+      "Mistral",
+      "Groq",
+      "Gemini",
+      "Primary Brain",
+      "D:\\EduMentorAI",
+      "OCR 4.1",
+    ]) {
+      expect(body.toLowerCase()).not.toContain(forbidden.toLowerCase());
+    }
   });
 
   it("shows Exam Details input only in For Exam mode and generates a topic lesson", async () => {

@@ -96,7 +96,7 @@ describe("Phase 4 Interactive Learning, Assessment & Mastery UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /Submit Answer/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Possible Misconception \(high confidence\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/What Might Be Confusing \(high confidence\)/i)).toBeInTheDocument();
       expect(screen.getByText(/Think of a 20% discount/i)).toBeInTheDocument();
     });
   });
@@ -142,7 +142,10 @@ describe("Phase 4 Interactive Learning, Assessment & Mastery UI", () => {
     await waitFor(() => {
       expect(screen.getByText("Factorization")).toBeInTheDocument();
       expect(screen.getByText("needs revision")).toBeInTheDocument();
-      expect(screen.getByText(/Model weights are NOT retrained/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Mastery updates automatically from your checkpoint answers/i)
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Model weights/i)).not.toBeInTheDocument();
     });
   });
 

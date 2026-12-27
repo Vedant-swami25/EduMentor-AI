@@ -8,34 +8,34 @@ import Link from "next/link";
 import { useAuth } from "@/lib/auth/context";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 
-const PHASES = [
+const HIGHLIGHTS = [
   {
-    phase: "Phase 1 · Live",
-    title: "Curriculum & Student Foundation",
+    label: "Curriculum",
+    title: "Structured Around Your Board",
     description:
-      "Secure accounts, CBSE / ICSE / State Board onboarding, dynamic subjects, and structured curriculum navigation.",
+      "Secure accounts, CBSE, ICSE, and State Board onboarding, dynamic subjects, and clear navigation from chapter to concept.",
     active: true,
   },
   {
-    phase: "Phase 2 · Planned",
-    title: "AI Teaching & Document RAG",
+    label: "Guided Lessons",
+    title: "Learn From Topics or Your Notes",
     description:
-      "Personalized lessons and grounded document Q&A powered by NVIDIA Nemotron 3 Ultra and Mistral.",
-    active: false,
+      "Personalized step-by-step lessons and answers grounded directly in your uploaded study materials.",
+    active: true,
   },
   {
-    phase: "Phase 3 · Planned",
-    title: "Multilingual AI Teacher Videos",
+    label: "Voice & Video",
+    title: "Natural Narrated Explanations",
     description:
-      "Expressive voice narration, avatar instruction, and subject-specific visuals across Indian languages.",
-    active: false,
+      "Listen to natural voice-based explanations with visual walkthroughs and captions in English, Hindi, and Hinglish.",
+    active: true,
   },
   {
-    phase: "Phase 4–5 · Planned",
-    title: "Mastery, Assessment & Roadmaps",
+    label: "Mastery & Plans",
+    title: "Assessments & Study Roadmaps",
     description:
-      "Adaptive evaluations, misconception recovery, concept-graph prerequisites, and personalized study plans.",
-    active: false,
+      "Interactive checkpoints, guidance on mistakes, practice assessments, and adaptive study plans tailored to your pace.",
+    active: true,
   },
 ];
 
@@ -92,15 +92,15 @@ export default function LandingPage() {
         <section className="relative overflow-hidden py-16 md:py-24 px-4 md:px-6">
           <div className="max-w-5xl mx-auto text-center">
             <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300 border border-primary-200 dark:border-primary-800 mb-6">
-              Phase 1 Foundation · CBSE, ICSE, State Board &amp; Independent Learners
+              CBSE, ICSE, State Board &amp; Independent Learners
             </span>
             <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-surface-900 dark:text-white leading-tight mb-6">
               Personalized Learning Built Around{" "}
               <span className="text-gradient">Your Curriculum</span>
             </h1>
             <p className="text-base sm:text-lg text-surface-600 dark:text-surface-300 max-w-2xl mx-auto mb-10">
-              Set up your class, board, and subjects in minutes. Browse a structured hierarchy
-              from Board to Concept — ready for future AI teaching, assessments, and adaptive roadmaps.
+              Set up your class, board, and subjects in minutes. Master concepts with
+              personalized lessons, your own study materials, guided practice, and adaptive study roadmaps.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link
@@ -123,29 +123,19 @@ export default function LandingPage() {
         <section className="py-12 md:py-16 px-4 md:px-6 border-t border-surface-200 dark:border-surface-800 bg-white/50 dark:bg-surface-900/40">
           <div className="max-w-6xl mx-auto">
             <h2 className="text-2xl md:text-3xl font-bold text-center mb-3">
-              Built on a Five-Phase Architecture
+              Intelligent Teaching That Adapts to You
             </h2>
             <p className="text-sm md:text-base text-surface-500 dark:text-surface-400 text-center max-w-2xl mx-auto mb-10">
-              Phase 1 delivers a clean, verified student foundation. Later AI capabilities plug in cleanly without rewrites.
+              Everything you need to understand concepts deeply, practice with confidence, and track steady academic progress.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-              {PHASES.map((item) => (
+              {HIGHLIGHTS.map((item) => (
                 <div
-                  key={item.phase}
-                  className={`rounded-2xl border p-6 transition-all ${
-                    item.active
-                      ? "border-primary-300 dark:border-primary-700 bg-white dark:bg-surface-900 shadow-sm"
-                      : "border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-900/50"
-                  }`}
+                  key={item.label}
+                  className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 shadow-sm p-6 transition-all"
                 >
-                  <span
-                    className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold mb-3 ${
-                      item.active
-                        ? "bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300"
-                        : "bg-surface-200 text-surface-600 dark:bg-surface-800 dark:text-surface-400"
-                    }`}
-                  >
-                    {item.phase}
+                  <span className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold mb-3 bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300">
+                    {item.label}
                   </span>
                   <h3 className="font-semibold text-surface-900 dark:text-white mb-2">
                     {item.title}
@@ -162,7 +152,7 @@ export default function LandingPage() {
 
       {/* Footer */}
       <footer className="border-t border-surface-200 dark:border-surface-800 py-6 px-4 md:px-6 text-center text-xs text-surface-500 dark:text-surface-400">
-        EduMentorAI · Personalized Education Platform (Phase 1 Foundation)
+        EduMentorAI · Personalized Education Platform
       </footer>
     </div>
   );

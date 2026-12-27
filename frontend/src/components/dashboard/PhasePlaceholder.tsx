@@ -38,7 +38,7 @@ export default function PhasePlaceholder({
             </div>
             <div>
               <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-primary-50 dark:bg-primary-950 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800 mb-3">
-                UI Foundation · {phaseLabel}
+                {phaseLabel}
               </span>
               <h2 className="text-2xl font-bold text-surface-900 dark:text-white mb-2">
                 {heading}

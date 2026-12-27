@@ -230,7 +230,7 @@ export default function DashboardPage() {
                       <Link href="/learn" className="text-primary-600 dark:text-primary-400 hover:underline">
                         Learn
                       </Link>
-                      . Future AI teaching phases will support fully custom topics.
+                      . Use the Teaching Room anytime to explore custom topics at your own pace.
                     </p>
                   </div>
                 ) : profile.subject_details.length === 0 ? (

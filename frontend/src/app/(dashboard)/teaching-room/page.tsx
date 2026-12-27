@@ -1,9 +1,9 @@
 "use client";
 
 /* ============================================
-   EduMentorAI — Phase 2 Teaching Room UI
-   Option A: Upload Document (D:\EduMentorAI + RAG)
-   Option B: Learn a Topic (Nemotron 3 Ultra)
+   EduMentorAI — Teaching Room
+   Option A: Upload Document
+   Option B: Learn a Topic
    3 Modes: Basic Overview, For Exam, Topic Mastery
    3 Languages: English, Hindi, Hinglish
    ============================================ */
@@ -22,7 +22,6 @@ import {
   deleteTeachingDocument,
   generateTopicLesson,
   getDocumentStructure,
-  getProvidersStatus,
   listTeachingDocuments,
   markLessonCompleted,
   retryDocumentProcessing,
@@ -31,11 +30,18 @@ import {
   type DocumentSection,
   type LanguageCode,
   type LearningMode,
-  type ProviderStatusPayload,
   type SourceCitation,
   type StructuredLesson,
   type TeachingDocument,
 } from "@/lib/api/teaching";
+
+const INTERNAL_TERM_RE =
+  /nvidia|nemotron|mistral|groq|gemini|llama|orchestrat|api[_\s]?key|ocr\s*4|d:\\|free[_\s]?tier|model\s*id|embedding|pgvector|rag\b|primary\s*brain|404|429|500/i;
+
+function formatStudentMessage(raw: string | null | undefined, fallback: string): string {
+  if (!raw) return fallback;
+  return INTERNAL_TERM_RE.test(raw) ? fallback : raw;
+}
 
 type RoomTab = "topic" | "document";
 
@@ -43,8 +49,8 @@ const STATUS_BADGE: Record<TeachingDocument["status"], { label: string; cls: str
   uploaded: { label: "Uploaded", cls: "bg-surface-200 text-surface-700 dark:bg-surface-800 dark:text-surface-300" },
   queued: { label: "Queued", cls: "bg-surface-200 text-surface-700 dark:bg-surface-800 dark:text-surface-300" },
   processing: { label: "Processing", cls: "bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300" },
-  ocr_required: { label: "OCR Required", cls: "bg-warning-100 text-warning-700 dark:bg-warning-950 dark:text-warning-300" },
-  embedding: { label: "Embedding", cls: "bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300" },
+  ocr_required: { label: "Needs Scan Reading", cls: "bg-warning-100 text-warning-700 dark:bg-warning-950 dark:text-warning-300" },
+  embedding: { label: "Indexing", cls: "bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300" },
   ready: { label: "Ready", cls: "bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300" },
   failed: { label: "Failed", cls: "bg-danger-50 text-danger-600 dark:bg-danger-950 dark:text-danger-400" },
 };
@@ -80,7 +86,6 @@ export default function TeachingRoomPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<RoomTab>("document");
-  const [providerStatus, setProviderStatus] = useState<ProviderStatusPayload | null>(null);
 
   // Documents state
   const [documents, setDocuments] = useState<TeachingDocument[]>([]);
@@ -100,7 +105,6 @@ export default function TeachingRoomPage() {
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [activeLesson, setActiveLesson] = useState<StructuredLesson | null>(null);
   const [lessonSources, setLessonSources] = useState<SourceCitation[]>([]);
-  const [lessonProviders, setLessonProviders] = useState<string[]>([]);
   const [lessonCompleted, setLessonCompleted] = useState(false);
 
   // Q&A state
@@ -113,13 +117,6 @@ export default function TeachingRoomPage() {
 
   useEffect(() => {
     let cancelled = false;
-    getProvidersStatus()
-      .then((res) => {
-        if (!cancelled) setProviderStatus(res);
-      })
-      .catch(() => {
-        // Provider status is non-blocking
-      });
     listTeachingDocuments()
       .then((res) => {
         if (!cancelled) setDocuments(res.documents);
@@ -201,7 +198,7 @@ export default function TeachingRoomPage() {
         setSections([]);
       }
       await refreshDocs();
-      addToast("success", "Document deleted from D: drive and database.");
+      addToast("success", "Document deleted from your study library.");
     } catch (err) {
       addToast("error", err instanceof Error ? err.message : "Delete failed");
     }
@@ -230,15 +227,24 @@ export default function TeachingRoomPage() {
         exam_details: mode === "for_exam" && examDetails.trim() ? examDetails.trim() : null,
       });
       if (!res.success || !res.data.lesson) {
-        setLessonError(res.error || "Could not generate lesson.");
+        setLessonError(
+          formatStudentMessage(
+            res.error,
+            "We couldn't generate this lesson right now. Please try again shortly."
+          )
+        );
         return;
       }
       setActiveLessonId(res.data.lesson_id || null);
       setActiveLesson(res.data.lesson);
       setLessonSources(res.data.sources || []);
-      setLessonProviders(res.providers_used || []);
     } catch (err) {
-      setLessonError(err instanceof Error ? err.message : "Lesson generation request failed.");
+      setLessonError(
+        formatStudentMessage(
+          err instanceof Error ? err.message : null,
+          "We couldn't generate this lesson right now. Please try again shortly."
+        )
+      );
     } finally {
       setGenerating(false);
     }
@@ -258,14 +264,24 @@ export default function TeachingRoomPage() {
         language,
       });
       if (!res.success) {
-        setQaError(res.error || "Question could not be answered.");
+        setQaError(
+          formatStudentMessage(
+            res.error,
+            "We couldn't answer that question right now. Please try again shortly."
+          )
+        );
         return;
       }
       setQaAnswer(res.data.answer || "");
       setQaSources(res.data.sources || []);
       setQaGrounded(res.grounded);
     } catch (err) {
-      setQaError(err instanceof Error ? err.message : "Failed to ask question.");
+      setQaError(
+        formatStudentMessage(
+          err instanceof Error ? err.message : null,
+          "We couldn't answer that question right now. Please try again shortly."
+        )
+      );
     } finally {
       setAsking(false);
     }
@@ -286,31 +302,6 @@ export default function TeachingRoomPage() {
     <>
       <Header title="Teaching Room" />
       <div className="px-4 md:px-6 py-6 md:py-8 max-w-6xl mx-auto space-y-6 animate-fade-in">
-        {/* Provider Status Bar */}
-        <section className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-surface-600 dark:text-surface-400">
-            Primary Brain:{" "}
-            <strong className="text-surface-900 dark:text-white">
-              {providerStatus?.primary_brain || "nvidia/nemotron-3-ultra-550b-a55b"}
-            </strong>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {providerStatus &&
-              Object.values(providerStatus.providers).map((p) => (
-                <span
-                  key={p.provider}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                    p.configured
-                      ? "bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300"
-                      : "bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400"
-                  }`}
-                >
-                  {p.provider.toUpperCase()}: {p.status}
-                </span>
-              ))}
-          </div>
-        </section>
-
         {/* Main Option Tabs */}
         <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <button
@@ -329,7 +320,7 @@ export default function TeachingRoomPage() {
               Upload Document
             </h2>
             <p className="text-xs text-surface-500 dark:text-surface-400 mt-1">
-              PDF, PPT, PPTX, DOCX, TXT, JPG, PNG · Stored privately on D:\EduMentorAI
+              PDF, PPT, PPTX, DOCX, TXT, JPG, PNG · Stored privately in your account
             </p>
           </button>
 
@@ -418,7 +409,7 @@ export default function TeachingRoomPage() {
                   Your Study Documents
                 </h3>
                 <p className="text-xs text-surface-500 dark:text-surface-400">
-                  Local text extraction runs first. Paid OCR 4.1 stays off unless explicitly enabled.
+                  Works best with text-based notes, textbooks, and clear slides. Scanned images are flagged automatically if extra reading is needed.
                 </p>
               </div>
               <div>
@@ -473,8 +464,7 @@ export default function TeachingRoomPage() {
                               {doc.title}
                             </p>
                             <p className="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
-                              {doc.page_count} page(s) · {doc.chunk_count} chunk(s) ·{" "}
-                              {doc.embedded_chunk_count} embedded
+                              {doc.page_count} page(s) · {doc.chunk_count} section(s)
                             </p>
                           </button>
                           <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex-shrink-0 ${badge.cls}`}>
@@ -484,7 +474,10 @@ export default function TeachingRoomPage() {
 
                         {doc.error_message && (
                           <p className="mt-2 text-xs text-warning-700 dark:text-warning-300 bg-warning-50 dark:bg-warning-950/50 rounded-lg p-2">
-                            {doc.error_message}
+                            {formatStudentMessage(
+                              doc.error_message,
+                              "This document needs additional processing before it can be studied."
+                            )}
                           </p>
                         )}
 
@@ -511,7 +504,7 @@ export default function TeachingRoomPage() {
                   })}
                 </div>
 
-                {/* Selected Document Structure & RAG Q&A */}
+                {/* Selected Document Structure & Q&A */}
                 <div className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-5 space-y-5">
                   {!selectedDoc ? (
                     <p className="text-sm text-surface-500 dark:text-surface-400">
@@ -683,7 +676,7 @@ export default function TeachingRoomPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-200 dark:border-surface-800 pb-4">
               <div>
                 <p className="text-xs font-semibold text-primary-600 dark:text-primary-400 uppercase tracking-wider">
-                  Structured Lesson · {lessonProviders.join(" + ")}
+                  Personalized Lesson
                 </p>
                 <h2 className="text-2xl font-bold text-surface-900 dark:text-white mt-1">
                   {activeLesson.lesson_title}
@@ -837,7 +830,7 @@ export default function TeachingRoomPage() {
           </section>
         )}
 
-        {/* Phase 3: Explicit User-Triggered AI Teacher Audio/Video Studio */}
+        {/* Guided Audio/Video Lesson Studio */}
         {activeLessonId && (
           <>
             <MediaTeacherPanel lessonId={activeLessonId} language={language} />

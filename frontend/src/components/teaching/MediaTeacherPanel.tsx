@@ -1,13 +1,13 @@
 "use client";
 
 /* ============================================
-   EduMentorAI — Phase 3 AI Teacher Media Panel
-   Explicit user-triggered workflow ONLY:
-   1. Inspect Gemini TTS free-tier status
-   2. Pick voice & lightweight 2D teacher avatar
+   EduMentorAI — Video Lesson Studio
+   Explicit user-triggered workflow:
+   1. Check voice narration availability
+   2. Pick voice & animated teacher
    3. Build teaching script & preview segments
-   4. Generate audio & 16:9 MP4 video (background job)
-   5. Watch with synchronized WebVTT captions & speed controls
+   4. Generate narrated video lesson (background job)
+   5. Watch with synchronized captions & speed controls
    ============================================ */
 
 import { useEffect, useRef, useState } from "react";
@@ -48,6 +48,14 @@ const ACTIVE_STATUSES = new Set([
   "video_composition",
 ]);
 
+const INTERNAL_MEDIA_RE =
+  /nvidia|nemotron|mistral|groq|gemini|tts|api[_\s]?key|free[_\s]?tier|google ai studio|billing|quota|d:\\|ffmpeg|model/i;
+
+function formatMediaMessage(raw: string | null | undefined, fallback: string): string {
+  if (!raw) return fallback;
+  return INTERNAL_MEDIA_RE.test(raw) ? fallback : raw;
+}
+
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 
 function LiveSvgAvatarPreview({
@@ -74,7 +82,7 @@ function LiveSvgAvatarPreview({
       viewBox="0 0 120 120"
       className="w-24 h-24 rounded-2xl border border-surface-200 dark:border-surface-700 bg-primary-50 dark:bg-surface-950 flex-shrink-0"
       role="img"
-      aria-label={`Live 2D preview of ${isArjun ? "Arjun" : "Ananya"}`}
+      aria-label={`Animated teacher preview: ${isArjun ? "Arjun" : "Ananya"}`}
     >
       <circle cx="60" cy="54" r="42" fill="#FFFFFF" opacity="0.9" />
       <rect x="24" y="84" width="72" height="44" rx="22" fill={outfit} />
@@ -287,29 +295,25 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-surface-200 dark:border-surface-800 pb-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 dark:text-accent-400">
-            Phase 3 · AI Teacher Studio
+            Video Lesson Studio
           </p>
           <h3 className="text-xl font-bold text-surface-900 dark:text-white mt-1">
-            Narrated Video Lesson &amp; Local 2D Avatar
+            Narrated Video Lesson &amp; Animated Teacher
           </h3>
           <p className="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
-            Videos are generated only when you click Generate. Stored privately on D:\EduMentorAI.
+            Generate natural voice-based video explanations on demand with synchronized captions.
           </p>
         </div>
         {ttsStatus && (
           <span className={`px-3 py-1 rounded-full text-[11px] font-semibold ${ttsBadgeClass}`}>
-            Gemini TTS: {ttsStatus.status}
+            {ttsStatus.status === "READY" ? "Voice Narration Ready" : "Voice Narration Unavailable"}
           </span>
         )}
       </div>
 
       {ttsStatus && ttsStatus.status !== "READY" && (
         <div className="p-3.5 rounded-xl bg-warning-50 dark:bg-warning-950/40 border border-warning-200 dark:border-warning-700/40 text-xs text-warning-800 dark:text-warning-200">
-          {ttsStatus.status === "NOT_CONFIGURED"
-            ? "GEMINI_API_KEY is not configured in .env. You can still build and preview the structured teaching script & 2D avatar, and generate MP4 video once free-tier TTS is configured."
-            : ttsStatus.status === "FREE_TIER_UNCONFIRMED"
-            ? "Strict Free-Tier Protection is active: confirm Google AI Studio has no paid billing attached and set GEMINI_TTS_FREE_TIER_CONFIRMED=true before calling Gemini TTS."
-            : "Gemini TTS is currently disabled."}
+          Voice narration is temporarily unavailable. You can still build and preview the structured teaching script and visual lesson preview below.
         </div>
       )}
 
@@ -325,7 +329,7 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
               htmlFor="teacher-voice"
               className="block text-xs font-semibold text-surface-600 dark:text-surface-300 mb-1"
             >
-              Teacher Voice ({ttsStatus?.primary_model || "gemini-3.8-flash-tts"})
+              Teacher Voice
             </label>
             <select
               id="teacher-voice"
@@ -345,7 +349,7 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
               htmlFor="teacher-avatar"
               className="block text-xs font-semibold text-surface-600 dark:text-surface-300 mb-1"
             >
-              Local 2D Teacher Avatar
+              Animated Teacher
             </label>
             <select
               id="teacher-avatar"
@@ -361,8 +365,8 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
                 ))
               ) : (
                 <>
-                  <option value="ananya_2d">Ananya (2D Mentor)</option>
-                  <option value="arjun_2d">Arjun (2D Presenter)</option>
+                  <option value="ananya_2d">Ananya (Mentor)</option>
+                  <option value="arjun_2d">Arjun (Presenter)</option>
                 </>
               )}
             </select>
@@ -422,7 +426,10 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
           </div>
           {job.error_message && (
             <p className="text-xs text-danger-600 dark:text-danger-400 pt-1">
-              {job.error_message}
+              {formatMediaMessage(
+                job.error_message,
+                "Video generation could not be completed right now. Please try again later."
+              )}
             </p>
           )}
         </div>

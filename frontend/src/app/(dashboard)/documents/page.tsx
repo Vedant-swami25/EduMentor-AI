@@ -6,14 +6,14 @@ export default function DocumentsPage() {
   return (
     <PhasePlaceholder
       title="Documents"
-      phaseLabel="Planned for Phase 2"
+      phaseLabel="Study Library"
       heading="Study Document Library"
-      description="Document upload, OCR parsing, chunking, and grounded RAG Q&A are intentionally not active in Phase 1. The StorageService and Cloudflare R2 adapter foundations are prepared on the backend."
+      description="Upload textbooks, class notes, and presentation slides to organize chapters and learn directly from your own study materials. You can upload and ask questions inside the Teaching Room."
       plannedCapabilities={[
-        "Secure PDF, DOCX, PPTX, and text uploads to Cloudflare R2",
-        "Mistral OCR and structural heading/chapter extraction",
-        "Semantic chunking and grounded citation-backed retrieval",
-        "Strict per-student document isolation",
+        "Secure PDF, DOCX, PPTX, and text uploads",
+        "Automatic chapter and heading organization",
+        "Learn directly from your uploaded study materials with page references",
+        "Private study library tied to your account",
       ]}
       icon={
         <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6">

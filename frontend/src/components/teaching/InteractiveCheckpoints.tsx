@@ -112,13 +112,13 @@ export default function InteractiveCheckpoints({ lessonId, language }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-200 dark:border-surface-800 pb-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-            Phase 4 · Interactive Checkpoints
+            Interactive Checkpoints
           </p>
           <h3 className="text-xl font-bold text-surface-900 dark:text-white mt-1">
             Verify Your Understanding
           </h3>
           <p className="text-xs text-surface-500 dark:text-surface-400">
-            Answer checks with supportive feedback, misconception hints &amp; up to 3 alternative explanations.
+            Understand your mistakes and receive personalized guidance with up to 3 alternative explanations.
           </p>
         </div>
         <Button variant="outline" size="sm" isLoading={loading} onClick={handleLoadCheckpoints}>
@@ -211,7 +211,7 @@ export default function InteractiveCheckpoints({ lessonId, language }: Props) {
               {result.misconception && (
                 <div className="mt-2 pt-2 border-t border-surface-200 dark:border-surface-700 text-xs space-y-1">
                   <p className="font-semibold">
-                    Possible Misconception ({result.misconception.confidence_level} confidence)
+                    What Might Be Confusing ({result.misconception.confidence_level} confidence)
                   </p>
                   <p>{result.misconception.description}</p>
                   {result.misconception.clarifying_question && (

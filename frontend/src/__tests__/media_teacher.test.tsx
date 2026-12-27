@@ -55,13 +55,18 @@ describe("Phase 3 MediaTeacherPanel", () => {
     mockListLessonMedia.mockResolvedValue({ videos: [] });
   });
 
-  it("displays honest Gemini TTS status and does NOT auto-generate videos on mount", async () => {
+  it("displays student-friendly voice status without provider names and does NOT auto-generate", async () => {
     render(<MediaTeacherPanel lessonId="lesson-123" language="hi" />);
 
     await waitFor(() => {
-      expect(screen.getByText("Gemini TTS: NOT_CONFIGURED")).toBeInTheDocument();
-      expect(screen.getByText(/GEMINI_API_KEY is not configured/i)).toBeInTheDocument();
+      expect(screen.getByText("Voice Narration Unavailable")).toBeInTheDocument();
+      expect(screen.getByText(/Voice narration is temporarily unavailable/i)).toBeInTheDocument();
     });
+
+    const body = document.body.textContent || "";
+    for (const forbidden of ["Gemini", "GEMINI_API_KEY", "flash-tts", "Free-Tier", "D:\\EduMentorAI"]) {
+      expect(body.toLowerCase()).not.toContain(forbidden.toLowerCase());
+    }
 
     expect(mockCreateVideoJob).not.toHaveBeenCalled();
     expect(mockBuildLessonScript).not.toHaveBeenCalled();
