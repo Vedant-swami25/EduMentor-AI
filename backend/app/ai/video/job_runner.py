@@ -3,8 +3,8 @@
 Guarantees:
 - Duplicate job prevention via stable SHA-256 ``request_key``.
 - Safe per-segment failure tracking and retry.
-- Temporary files strictly inside ``D:\\EduMentorAI\\processing\\temporary_files\\``.
-- Zero fake audio generation when Gemini TTS is unconfigured or free tier unconfirmed.
+- Temporary files strictly inside ``<LOCAL_STORAGE_ROOT>/processing/temporary_files/``.
+- Uses local self-hosted Mithi v1 Edge TTS (zero external audio APIs).
 """
 from __future__ import annotations
 
@@ -21,9 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.avatar.avatar_registry import ensure_default_avatars, get_avatar_preset
 from app.ai.providers.base_provider import ProviderError, ProviderNotConfiguredError
-from app.ai.tts.gemini_tts_provider import GeminiTTSProvider
+from app.ai.tts.mithi_tts_provider import MithiLocalTTSProvider
 from app.ai.tts.tts_service import TTSService
-from app.ai.tts.usage_guard import TTSFreeTierUnconfirmedError, TTSQuotaExhaustedError
 from app.ai.video.script_builder import TeachingScript, build_script_from_lesson
 from app.ai.video.video_composer import RenderSegmentInput, compose_video_part
 from app.ai.visuals.visual_generator import render_visual_panel
@@ -108,7 +107,7 @@ class MediaJobRunner:
     def __init__(
         self,
         session: AsyncSession,
-        tts_provider: GeminiTTSProvider | None = None,
+        tts_provider: MithiLocalTTSProvider | None = None,
         storage: StorageService | None = None,
     ) -> None:
         self.session = session
@@ -218,7 +217,7 @@ class MediaJobRunner:
             job.total_segments = len(segments)
             await self.session.flush()
 
-            # 2. Segment-wise TTS Audio Generation (with cache + free-tier guard)
+            # 2. Segment-wise local TTS audio generation (with cache)
             job.status = "audio_generation"
             job.current_stage = "Generating narration audio"
             job.progress_pct = 25
@@ -277,15 +276,11 @@ class MediaJobRunner:
                     finally:
                         stream.close()
                     audio_by_seg_id[seg.id] = (audio_asset, wav_bytes)
-                except (
-                    TTSFreeTierUnconfirmedError,
-                    TTSQuotaExhaustedError,
-                    ProviderNotConfiguredError,
-                ) as exc:
+                except ProviderNotConfiguredError as exc:
                     seg.status = "failed"
                     seg.error_message = str(exc)
                     job.status = "failed"
-                    job.current_stage = "Blocked by TTS configuration/quota"
+                    job.current_stage = "Local voice model not available"
                     job.error_message = str(exc)
                     job.error_code = type(exc).__name__.upper()
                     job.failed_segment_ids_json = [str(seg.id)]

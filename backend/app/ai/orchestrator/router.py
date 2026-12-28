@@ -1,4 +1,4 @@
-"""Explicit routing policy: Nemotron (primary brain), Mistral (doc/RAG), Groq (fast support)."""
+"""Explicit routing policy: Nemotron 3.5 Super VL (primary), Jina (embed/rerank), Groq (fast support)."""
 from dataclasses import dataclass
 
 from app.ai.orchestrator.task_classifier import TaskType
@@ -16,17 +16,17 @@ ROUTING_TABLE: dict[TaskType, RoutingDecision] = {
     TaskType.LESSON_GENERATION: RoutingDecision(
         primary_provider="nvidia",
         needs_rag=False,
-        rationale="Nemotron 3 Ultra 550B A55B owns lesson planning and personalized synthesis.",
+        rationale="Nemotron 3.5 Super VL 120B A12B owns lesson planning and personalized synthesis.",
     ),
     TaskType.DOCUMENT_QA: RoutingDecision(
         primary_provider="nvidia",
         needs_rag=True,
-        rationale="Retrieve grounded chunks via Mistral embeddings + pgvector; reason with Nemotron.",
+        rationale="Retrieve grounded chunks via Jina embeddings + pgvector + Jina reranker; reason with Nemotron.",
     ),
     TaskType.HYBRID_QA: RoutingDecision(
         primary_provider="nvidia",
         needs_rag=True,
-        rationale="Combine document chunks with Nemotron general reasoning, keeping citations distinct.",
+        rationale="Combine document chunks (Jina RAG) with Nemotron general reasoning, keeping citations distinct.",
     ),
     TaskType.GENERAL_QA: RoutingDecision(
         primary_provider="nvidia",
@@ -34,24 +34,24 @@ ROUTING_TABLE: dict[TaskType, RoutingDecision] = {
         rationale="General educational reasoning routed directly to Nemotron.",
     ),
     TaskType.DOCUMENT_OCR: RoutingDecision(
-        primary_provider="mistral",
-        rationale="Document OCR is routed exclusively to Mistral OCR 4.1 when explicitly enabled.",
+        primary_provider="none",
+        rationale="No active OCR provider is configured (Jina Embeddings/Reranker do not provide OCR).",
     ),
     TaskType.DOCUMENT_EMBEDDING: RoutingDecision(
-        primary_provider="mistral",
-        rationale="1024-dim vector embeddings are routed exclusively to mistral-embed.",
+        primary_provider="jina",
+        rationale="1024-dim vector embeddings are routed exclusively to jina-embeddings-v5-text-small.",
     ),
     TaskType.DOCUMENT_STRUCTURE: RoutingDecision(
-        primary_provider="mistral",
-        rationale="Document structure assistance is routed to Mistral specialist.",
+        primary_provider="nvidia",
+        rationale="Document structure assistance uses local extraction first, with Nemotron for reasoning when needed.",
     ),
     TaskType.FAST_CLASSIFICATION: RoutingDecision(
         primary_provider="groq",
-        rationale="Fast lightweight classification routed to Groq llama-3.3-70b-versatile.",
+        rationale="Fast lightweight classification routed to Groq qwen/qwen3.8-27b.",
     ),
     TaskType.QUERY_REWRITE: RoutingDecision(
         primary_provider="groq",
-        rationale="Short auxiliary query rewrite routed to Groq llama-3.3-70b-versatile.",
+        rationale="Short auxiliary query rewrite routed to Groq qwen/qwen3.8-27b.",
     ),
 }
 
@@ -63,6 +63,6 @@ class OrchestratorRouter:
             return RoutingDecision(
                 primary_provider="nvidia",
                 needs_rag=True,
-                rationale="Lesson grounded in uploaded document: retrieve via RAG, synthesize with Nemotron.",
+                rationale="Lesson grounded in uploaded document: retrieve via Jina RAG, synthesize with Nemotron.",
             )
         return decision

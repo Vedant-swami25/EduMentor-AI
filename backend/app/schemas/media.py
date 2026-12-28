@@ -84,7 +84,7 @@ class AvatarConfigResponse(BaseModel):
 
 class CreateVideoJobRequest(BaseModel):
     lesson_id: UUID
-    voice_id: str = Field(default="Kore", max_length=64)
+    voice_id: str = Field(default="charvi", max_length=64)
     avatar_id: str = Field(default="ananya_2d", max_length=64)
     language: str | None = Field(default=None, max_length=20)
 
@@ -119,5 +119,5 @@ class TTSPreviewRequest(BaseModel):
         min_length=2,
         max_length=300,
     )
-    voice_id: str = Field(default="Kore", max_length=64)
+    voice_id: str = Field(default="charvi", max_length=64)
     language: str = Field(default="en", max_length=20)

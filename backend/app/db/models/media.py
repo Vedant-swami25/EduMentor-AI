@@ -1,5 +1,5 @@
 """Phase 3 SQLAlchemy models: Lesson Segments, Audio/Video Assets, Avatar Configs,
-Media Generation Jobs, and Gemini TTS Usage Ledger.
+Media Generation Jobs, and legacy TTS Usage Ledger.
 
 All binary media files live on ``D:\\EduMentorAI\\`` via ``StorageService``.
 Database rows store **only relative POSIX storage keys** and metadata.
@@ -41,7 +41,7 @@ class AvatarConfiguration(Base):
     display_name: Mapped[str] = mapped_column(String(100), nullable=False)
     engine_type: Mapped[str] = mapped_column(String(32), default="2d_vector", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    recommended_voice_id: Mapped[str] = mapped_column(String(64), default="Kore", nullable=False)
+    recommended_voice_id: Mapped[str] = mapped_column(String(64), default="charvi", nullable=False)
     style_json: Mapped[dict] = mapped_column(JSONVariant, default=dict, nullable=False)
     asset_storage_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -170,7 +170,7 @@ class VideoAsset(Base):
     file_size: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     avatar_id: Mapped[str] = mapped_column(String(64), default="ananya_2d", nullable=False)
     language: Mapped[str] = mapped_column(String(20), default="en", nullable=False)
-    voice_id: Mapped[str] = mapped_column(String(64), default="Kore", nullable=False)
+    voice_id: Mapped[str] = mapped_column(String(64), default="charvi", nullable=False)
     lipsync_method: Mapped[str] = mapped_column(
         String(40), default="grapheme_vad_viseme", nullable=False
     )
@@ -207,7 +207,7 @@ class MediaGenerationJob(Base):
     current_stage: Mapped[str] = mapped_column(String(64), default="Queued", nullable=False)
     current_segment_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_segments: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    voice_id: Mapped[str] = mapped_column(String(64), default="Kore", nullable=False)
+    voice_id: Mapped[str] = mapped_column(String(64), default="charvi", nullable=False)
     avatar_id: Mapped[str] = mapped_column(String(64), default="ananya_2d", nullable=False)
     language: Mapped[str] = mapped_column(String(20), default="en", nullable=False)
     failed_segment_ids_json: Mapped[list] = mapped_column(
@@ -241,9 +241,9 @@ class TTSUsageRecord(Base):
     user_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    provider: Mapped[str] = mapped_column(String(40), default="gemini", nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), default="local", nullable=False)
     model: Mapped[str] = mapped_column(String(120), nullable=False)
-    voice_id: Mapped[str] = mapped_column(String(64), default="Kore", nullable=False)
+    voice_id: Mapped[str] = mapped_column(String(64), default="charvi", nullable=False)
     language: Mapped[str] = mapped_column(String(20), default="en", nullable=False)
     input_chars: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     input_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

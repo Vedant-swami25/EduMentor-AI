@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import Header from "@/components/dashboard/Header";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import EmptyState from "@/components/ui/EmptyState";
+import ErrorState from "@/components/ui/ErrorState";
 import {
   getStudentProgress,
   listStudentMisconceptions,
@@ -12,18 +14,36 @@ import {
 } from "@/lib/api/learning";
 
 const STATUS_STYLE: Record<string, string> = {
-  mastered: "bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300",
-  demonstrating_understanding: "bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300",
-  practicing: "bg-surface-200 text-surface-700 dark:bg-surface-800 dark:text-surface-300",
-  in_progress: "bg-surface-200 text-surface-700 dark:bg-surface-800 dark:text-surface-300",
-  needs_revision: "bg-danger-50 text-danger-600 dark:bg-danger-950 dark:text-danger-400",
-  not_started: "bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400",
+  mastered: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+  demonstrating_understanding: "bg-amber-100 text-amber-800 dark:bg-[#d4af37]/15 dark:text-[#f9d976]",
+  practicing: "bg-surface-200 text-surface-700 dark:bg-white/10 dark:text-slate-200",
+  in_progress: "bg-surface-200 text-surface-700 dark:bg-white/10 dark:text-slate-200",
+  needs_revision: "bg-danger-50 text-danger-600 dark:bg-danger-950/60 dark:text-danger-400",
+  not_started: "bg-surface-100 text-surface-500 dark:bg-white/5 dark:text-slate-400",
 };
 
 export default function MasteryPage() {
   const [progress, setProgress] = useState<StudentProgressPayload | null>(null);
   const [misconceptions, setMisconceptions] = useState<MisconceptionView[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [prog, misc] = await Promise.all([
+        getStudentProgress(),
+        listStudentMisconceptions(),
+      ]);
+      setProgress(prog);
+      setMisconceptions(misc);
+    } catch {
+      setError("We couldn't load your topic mastery right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,9 +52,14 @@ export default function MasteryPage() {
         if (!cancelled) {
           setProgress(prog);
           setMisconceptions(misc);
+          setError(null);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setError("We couldn't load your topic mastery right now. Please try again.");
+        }
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -46,14 +71,20 @@ export default function MasteryPage() {
   return (
     <>
       <Header title="Topic Mastery" />
-      <div className="px-4 md:px-6 py-6 md:py-8 max-w-6xl mx-auto space-y-6">
+      <div className="px-4 md:px-8 py-6 md:py-8 max-w-7xl mx-auto space-y-6 stagger-in">
         {loading ? (
-          <LoadingSpinner size="md" label="Loading mastery progress…" />
+          <LoadingSpinner size="md" label="Loading mastery progress…" className="py-16" />
+        ) : error ? (
+          <div className="rounded-3xl glass-luxury p-8">
+            <ErrorState title="Could not load topic mastery" message={error} onRetry={load} />
+          </div>
         ) : !progress || progress.mastery.concepts.length === 0 ? (
-          <EmptyState
-            title="No mastery evidence yet"
-            message="Complete checkpoints in Teaching Room or take a practice assessment to build transparent concept-level mastery."
-          />
+          <div className="rounded-3xl glass-luxury p-8">
+            <EmptyState
+              title="No mastery evidence yet"
+              message="Complete checkpoints in Teaching Room or take a practice assessment to build clear concept-level mastery."
+            />
+          </div>
         ) : (
           <>
             {/* Summary Metrics */}
@@ -62,37 +93,41 @@ export default function MasteryPage() {
                 ["Concepts Tracked", progress.mastery.concepts.length],
                 ["Mastered", progress.mastery.summary_counts["mastered"] || 0],
                 ["Needs Revision", progress.mastery.summary_counts["needs_revision"] || 0],
-                ["Evidence Events", progress.mastery.total_events],
+                ["Learning Signals", progress.mastery.total_events],
               ].map(([label, value]) => (
-                <div
-                  key={String(label)}
-                  className="p-4 rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900"
-                >
-                  <p className="text-xs text-surface-500">{label}</p>
-                  <p className="text-2xl font-bold mt-1">{value}</p>
+                <div key={String(label)} className="p-5 rounded-3xl glass-luxury glass-luxury-hover">
+                  <p className="text-[11px] uppercase tracking-wider text-surface-500 dark:text-slate-400">
+                    {label}
+                  </p>
+                  <p className="text-2xl font-bold text-surface-900 dark:text-white mt-2">
+                    {value}
+                  </p>
                 </div>
               ))}
             </section>
 
             {/* Concept Mastery Table */}
-            <section className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 overflow-x-auto">
+            <section className="rounded-3xl glass-luxury overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="border-b border-surface-200 dark:border-surface-800 text-xs uppercase text-surface-500">
+                <thead className="border-b border-surface-200 dark:border-white/[0.08] text-xs uppercase tracking-wider text-surface-500 dark:text-slate-400">
                   <tr>
-                    <th className="text-left px-4 py-3">Concept</th>
-                    <th className="text-left px-4 py-3">Status</th>
-                    <th className="text-left px-4 py-3">Evidence</th>
-                    <th className="text-left px-4 py-3">Why</th>
+                    <th className="text-left px-5 py-3.5">Concept</th>
+                    <th className="text-left px-5 py-3.5">Status</th>
+                    <th className="text-left px-5 py-3.5">Evidence</th>
+                    <th className="text-left px-5 py-3.5">Details</th>
+                    <th className="text-right px-5 py-3.5">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {progress.mastery.concepts.map((c) => (
                     <tr
                       key={c.concept_label}
-                      className="border-b border-surface-100 dark:border-surface-800/60"
+                      className="border-b border-surface-100 dark:border-white/[0.05] last:border-0"
                     >
-                      <td className="px-4 py-3 font-semibold">{c.concept_label}</td>
-                      <td className="px-4 py-3">
+                      <td className="px-5 py-3.5 font-semibold text-surface-900 dark:text-white">
+                        {c.concept_label}
+                      </td>
+                      <td className="px-5 py-3.5">
                         <span
                           className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${
                             STATUS_STYLE[c.status] || STATUS_STYLE.not_started
@@ -101,11 +136,19 @@ export default function MasteryPage() {
                           {c.status.replace(/_/g, " ")}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs text-surface-500 whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-xs text-surface-500 dark:text-slate-400 whitespace-nowrap">
                         {c.accuracy_pct}% · {c.graded_attempts} tries · {c.distinct_sources} sources
                       </td>
-                      <td className="px-4 py-3 text-xs text-surface-600 dark:text-surface-400">
+                      <td className="px-5 py-3.5 text-xs text-surface-600 dark:text-slate-300">
                         {c.reason}
+                      </td>
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                        <Link
+                          href={`/teaching-room?topic=${encodeURIComponent(c.concept_label)}`}
+                          className="text-xs font-semibold text-[#b8921f] dark:text-[#d4af37] hover:underline"
+                        >
+                          Practice →
+                        </Link>
                       </td>
                     </tr>
                   ))}
@@ -113,30 +156,34 @@ export default function MasteryPage() {
               </table>
             </section>
 
-            {/* Misconceptions */}
+            {/* Areas to Strengthen */}
             {misconceptions.length > 0 && (
-              <section className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-5 space-y-3">
-                <h2 className="font-bold text-base">Areas to Strengthen</h2>
-                <div className="space-y-2">
+              <section className="rounded-3xl glass-luxury p-6 space-y-3">
+                <h2 className="font-serif text-xl font-semibold text-surface-900 dark:text-white">
+                  Areas to Strengthen
+                </h2>
+                <div className="space-y-2.5">
                   {misconceptions.map((m) => (
                     <div
                       key={m.id}
-                      className="p-3 rounded-xl bg-surface-50 dark:bg-surface-950 text-xs space-y-1"
+                      className="p-4 rounded-2xl border border-surface-200 dark:border-white/[0.08] bg-surface-50/80 dark:bg-white/[0.02] text-xs space-y-1"
                     >
-                      <div className="flex justify-between font-semibold">
-                        <span>{m.concept_label} · {m.error_category.replace(/_/g, " ")}</span>
+                      <div className="flex flex-wrap justify-between gap-2 font-semibold text-surface-900 dark:text-white">
                         <span>
-                          {m.confidence_level} confidence · {m.resolved ? "Resolved" : "Open"}
+                          {m.concept_label} · {m.error_category.replace(/_/g, " ")}
+                        </span>
+                        <span className="text-[#b8921f] dark:text-[#d4af37]">
+                          {m.resolved ? "Resolved" : "Open"}
                         </span>
                       </div>
-                      <p className="text-surface-600 dark:text-surface-400">{m.description}</p>
+                      <p className="text-surface-600 dark:text-slate-300">{m.description}</p>
                     </div>
                   ))}
                 </div>
               </section>
             )}
 
-            <p className="text-xs text-surface-400">
+            <p className="text-xs text-surface-500 dark:text-slate-400">
               Mastery updates automatically from your checkpoint answers, revision practice, and assessments.
             </p>
           </>

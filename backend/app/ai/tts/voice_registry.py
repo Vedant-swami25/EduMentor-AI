@@ -1,4 +1,4 @@
-"""Configurable Gemini prebuilt voice registry (decoupled from lesson generation)."""
+"""Self-hosted Mithi v1 Edge voice registry (Apache-2.0, zero external APIs)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,70 +25,88 @@ class VoiceProfile:
         }
 
 
-# Official Gemini prebuilt voice names verified from ai.google.dev
+# 10 verified speakers bundled in Oomni/mithi-v1-edge
+_ALL_LANGS = ("en", "hi", "hinglish", "mr", "bn", "gu", "kn", "ml", "or", "pa", "ta", "te")
+
 VOICE_CATALOG: tuple[VoiceProfile, ...] = (
     VoiceProfile(
-        voice_id="Kore",
-        display_name="Kore — Warm Teacher",
-        tone="Firm, warm, clear",
-        style_hint="Speak clearly like an encouraging teacher at a steady pace.",
-        recommended_languages=("en", "hi", "hinglish"),
+        voice_id="charvi",
+        display_name="Charvi — Warm Teacher",
+        tone="Warm, clear, encouraging",
+        style_hint="Balanced pacing for step-by-step explanations.",
+        recommended_languages=_ALL_LANGS,
         gender_hint="female",
     ),
     VoiceProfile(
-        voice_id="Puck",
-        display_name="Puck — Energetic Explainer",
-        tone="Upbeat, approachable",
-        style_hint="Explain concepts enthusiastically with natural pauses.",
-        recommended_languages=("en", "hinglish"),
+        voice_id="satvik",
+        display_name="Satvik — Energetic Explainer",
+        tone="Clear, approachable, steady",
+        style_hint="Great for math, science, and quick recaps.",
+        recommended_languages=_ALL_LANGS,
         gender_hint="male",
     ),
     VoiceProfile(
-        voice_id="Aoede",
-        display_name="Aoede — Calm Mentor",
-        tone="Smooth, breezy, patient",
-        style_hint="Read patiently and clearly for deep comprehension.",
-        recommended_languages=("en", "hi", "hinglish"),
+        voice_id="ahana",
+        display_name="Ahana — Calm Mentor",
+        tone="Soft, patient, articulate",
+        style_hint="Comfortable for long reading and deep concepts.",
+        recommended_languages=_ALL_LANGS,
         gender_hint="female",
     ),
     VoiceProfile(
-        voice_id="Charon",
-        display_name="Charon — Scholarly Narrator",
-        tone="Informative, measured",
-        style_hint="Deliver authoritative yet friendly textbook narration.",
-        recommended_languages=("en", "hi"),
+        voice_id="anirban",
+        display_name="Anirban — Scholarly Narrator",
+        tone="Measured, calm, clear",
+        style_hint="Suited for structured textbook narration.",
+        recommended_languages=_ALL_LANGS,
         gender_hint="male",
     ),
     VoiceProfile(
-        voice_id="Fenrir",
-        display_name="Fenrir — Dynamic Coach",
-        tone="Expressive, confident",
-        style_hint="Emphasize key exam formulas and takeaways clearly.",
-        recommended_languages=("en", "hinglish"),
-        gender_hint="male",
-    ),
-    VoiceProfile(
-        voice_id="Leda",
-        display_name="Leda — Friendly Tutor",
-        tone="Youthful, gentle",
-        style_hint="Guide younger students gently with simple pacing.",
-        recommended_languages=("en", "hi", "hinglish"),
+        voice_id="vaidehi",
+        display_name="Vaidehi — Friendly Tutor",
+        tone="Gentle, bright, supportive",
+        style_hint="Helpful for foundational classes and revisions.",
+        recommended_languages=_ALL_LANGS,
         gender_hint="female",
     ),
     VoiceProfile(
-        voice_id="Zephyr",
-        display_name="Zephyr — Bright Presenter",
-        tone="Bright, articulate",
-        style_hint="Present step-by-step concepts crisply and clearly.",
-        recommended_languages=("en", "hi", "hinglish"),
-        gender_hint="neutral",
+        voice_id="nakul",
+        display_name="Nakul — Focused Coach",
+        tone="Crisp, confident, direct",
+        style_hint="Well suited for exam preparation and formulas.",
+        recommended_languages=_ALL_LANGS,
+        gender_hint="male",
     ),
     VoiceProfile(
-        voice_id="Orus",
-        display_name="Orus — Steady Lecturer",
-        tone="Steady, calm",
-        style_hint="Keep a balanced lecture cadence suitable for revision.",
-        recommended_languages=("en", "hi"),
+        voice_id="malini",
+        display_name="Malini — Bright Presenter",
+        tone="Expressive, natural, clear",
+        style_hint="Engaging delivery for examples and stories.",
+        recommended_languages=_ALL_LANGS,
+        gender_hint="female",
+    ),
+    VoiceProfile(
+        voice_id="vasant",
+        display_name="Vasant — Steady Lecturer",
+        tone="Balanced, calm, even",
+        style_hint="Ideal for detailed explanations and summaries.",
+        recommended_languages=_ALL_LANGS,
+        gender_hint="male",
+    ),
+    VoiceProfile(
+        voice_id="jahnavi",
+        display_name="Jahnavi — Gentle Guide",
+        tone="Warm, slow-paced, clear",
+        style_hint="Easy to follow for new topics.",
+        recommended_languages=_ALL_LANGS,
+        gender_hint="female",
+    ),
+    VoiceProfile(
+        voice_id="siddhant",
+        display_name="Siddhant — Concept Explainer",
+        tone="Clear, articulate, calm",
+        style_hint="Strong clarity for technical terms.",
+        recommended_languages=_ALL_LANGS,
         gender_hint="male",
     ),
 )
@@ -101,15 +119,15 @@ def list_voices(language: str | None = None) -> list[dict[str, Any]]:
         return [v.to_dict() for v in VOICE_CATALOG]
     lang = language.lower().strip()
     matched = [v for v in VOICE_CATALOG if lang in v.recommended_languages]
-    # Always allow full catalog fallback for extensible regional languages
     return [v.to_dict() for v in (matched or VOICE_CATALOG)]
 
 
 def get_voice(voice_id: str) -> VoiceProfile:
-    if voice_id in _VOICE_MAP:
-        return _VOICE_MAP[voice_id]
-    return _VOICE_MAP["Kore"]
+    key = (voice_id or "").lower().strip()
+    if key in _VOICE_MAP:
+        return _VOICE_MAP[key]
+    return _VOICE_MAP["charvi"]
 
 
 def is_valid_voice(voice_id: str) -> bool:
-    return voice_id in _VOICE_MAP
+    return (voice_id or "").lower().strip() in _VOICE_MAP

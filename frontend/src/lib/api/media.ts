@@ -1,27 +1,60 @@
 /* ============================================
-   EduMentorAI — Phase 3 Media, TTS, Avatar & Video API Client
+   EduMentorAI — Phase 3 Media, Local Voice, Avatar & Video API Client
    Uses Authorization header (never exposes tokens in URLs).
    ============================================ */
 
 import { apiClient, getStoredToken } from "./client";
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { API_BASE_URL } from "./config";
 
 export interface TTSStatus {
   provider: string;
-  status: "READY" | "NOT_CONFIGURED" | "FREE_TIER_UNCONFIRMED" | "DISABLED";
+  status: "READY" | "NOT_CONFIGURED" | "DISABLED";
   configured: boolean;
   enabled: boolean;
   primary_model: string;
-  fallback_model: string;
-  free_tier_only: boolean;
-  free_tier_confirmed: boolean;
-  auto_paid_fallback: boolean;
+  device: string;
+  languages: string[];
+  voices_count: number;
+  local_inference: boolean;
   limits: {
-    max_rpm: number;
-    max_rpd: number;
     max_segment_chars: number;
   };
+}
+
+export interface STTStatus {
+  provider: string;
+  status: "READY" | "NOT_CONFIGURED";
+  model: string;
+  device: string;
+  compute_type: string;
+  local_inference: boolean;
+  max_audio_seconds: number;
+}
+
+export interface STTTranscriptionResult {
+  text: string;
+  language: string;
+  language_probability: number;
+  duration_sec: number;
+  latency_ms: number;
+  is_silent: boolean;
+  segments: Array<{ start: number; end: number; text: string }>;
+}
+
+export interface AudioAsset {
+  id: string;
+  lesson_id?: string | null;
+  provider: string;
+  model: string;
+  voice_id: string;
+  language: string;
+  mime_type: string;
+  file_size: number;
+  duration_sec: number;
+  sample_rate: number;
+  is_cached: boolean;
+  lipsync_method: string;
+  status: string;
 }
 
 export interface VoiceProfile {
@@ -113,12 +146,68 @@ export async function getTTSStatus(): Promise<TTSStatus> {
   return apiClient.get<TTSStatus>("/api/v1/teaching/tts/status");
 }
 
+export async function getSTTStatus(): Promise<STTStatus> {
+  return apiClient.get<STTStatus>("/api/v1/teaching/stt/status");
+}
+
 export async function getTTSVoices(language?: string): Promise<VoiceProfile[]> {
   const qs = language ? `?language=${encodeURIComponent(language)}` : "";
   const res = await apiClient.get<{ voices: VoiceProfile[] }>(
     `/api/v1/teaching/tts/voices${qs}`
   );
   return res.voices;
+}
+
+export async function previewTTSVoice(payload: {
+  text: string;
+  voice_id?: string;
+  language?: string;
+}): Promise<AudioAsset> {
+  return apiClient.post<AudioAsset>("/api/v1/teaching/tts/preview", payload);
+}
+
+export async function transcribeAudioBlob(
+  audioBlob: Blob,
+  languageHint?: string
+): Promise<STTTranscriptionResult> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const ext = audioBlob.type.includes("ogg")
+    ? "ogg"
+    : audioBlob.type.includes("wav")
+    ? "wav"
+    : audioBlob.type.includes("mp4")
+    ? "m4a"
+    : "webm";
+
+  const form = new FormData();
+  form.append("file", audioBlob, `recording.${ext}`);
+  if (languageHint && languageHint !== "hinglish") {
+    form.append("language_hint", languageHint);
+  }
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/teaching/stt/transcribe`, {
+    method: "POST",
+    headers,
+    body: form,
+  });
+
+  if (!res.ok) {
+    let detail = "Could not transcribe your recording. Please try again or type your question.";
+    try {
+      const body = await res.json();
+      if (typeof body?.detail === "string" && body.detail.trim()) {
+        detail = body.detail;
+      }
+    } catch {
+      // keep default message
+    }
+    throw new Error(detail);
+  }
+
+  return res.json() as Promise<STTTranscriptionResult>;
 }
 
 export async function listAvatarConfigs(): Promise<AvatarConfig[]> {

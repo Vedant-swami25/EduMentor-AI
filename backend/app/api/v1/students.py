@@ -10,6 +10,7 @@ from app.db.models.student_profile import StudentProfile
 from app.db.models.user import User
 from app.db.repositories.learning_events import LearningEventRepository
 from app.db.repositories.student_profiles import StudentProfileRepository
+from app.db.repositories.users import UserRepository
 from app.schemas.curriculum import SubjectResponse
 from app.schemas.student import (
     ActivityEventResponse,
@@ -169,8 +170,9 @@ async def update_profile(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> StudentProfileResponse:
-    """Update student profile preferences and strong/weak subjects."""
+    """Update student account name, curriculum profile, preferences, and strong/weak subjects."""
     repo = StudentProfileRepository(session)
+    curriculum_svc = CurriculumService(session)
     event_repo = LearningEventRepository(session)
     profile = await repo.get_by_user_id(current_user.id)
     if not profile:
@@ -179,24 +181,90 @@ async def update_profile(
             detail="Student profile not found. Complete onboarding first.",
         )
 
+    if data.name is not None:
+        cleaned_name = data.name.strip()
+        if not cleaned_name:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Name cannot be empty.",
+            )
+        current_user.name = cleaned_name
+        await UserRepository(session).update(current_user)
+
+    next_level = data.education_level if data.education_level is not None else profile.education_level
+    next_board = data.board if data.board is not None else profile.board
+    next_region = data.board_region if data.board_region is not None else profile.board_region
+
+    if next_level == EducationLevel.OTHERS:
+        profile.education_level = next_level
+        profile.board = None
+        profile.board_region = None
+    else:
+        if next_board is None or next_board == BoardType.OTHER:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Please select a valid board: CBSE, ICSE, or State Board.",
+            )
+        if next_board == BoardType.STATE_BOARD:
+            if not (next_region and next_region.strip()):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Please select a state when State Board is chosen.",
+                )
+            state_obj = await curriculum_svc.validate_state(next_region)
+            if state_obj is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Unknown state code: {next_region}",
+                )
+        else:
+            next_region = None
+        profile.education_level = next_level
+        profile.board = next_board
+        profile.board_region = next_region
+
     if data.preferred_language is not None:
         profile.preferred_language = data.preferred_language
     if data.theme_preference is not None:
         profile.theme_preference = data.theme_preference
     profile = await repo.update(profile)
 
+    if data.subjects is not None:
+        if next_level == EducationLevel.OTHERS:
+            await repo.set_enrolled_subjects(current_user.id, [])
+            await repo.set_strong_subjects(current_user.id, [])
+            await repo.set_weak_subjects(current_user.id, [])
+        else:
+            dedup_subjects = list(dict.fromkeys(data.subjects))
+            if dedup_subjects:
+                valid_subjects = await curriculum_svc.get_subjects_by_codes(dedup_subjects)
+                valid_codes = {s.code for s in valid_subjects}
+                unknown = [c for c in dedup_subjects if c not in valid_codes]
+                if unknown:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail=f"Unknown subject code(s): {', '.join(unknown)}",
+                    )
+            await repo.set_enrolled_subjects(current_user.id, dedup_subjects)
+
     # Validate strong/weak subject updates against enrolled subjects & mutual exclusivity
-    if data.strong_subjects is not None or data.weak_subjects is not None:
+    if next_level != EducationLevel.OTHERS and (
+        data.subjects is not None
+        or data.strong_subjects is not None
+        or data.weak_subjects is not None
+    ):
         enrolled = set(await repo.get_enrolled_subjects(current_user.id))
+        cur_strong = await repo.get_strong_subjects(current_user.id)
+        cur_weak = await repo.get_weak_subjects(current_user.id)
         new_strong = (
-            data.strong_subjects
+            list(dict.fromkeys(data.strong_subjects))
             if data.strong_subjects is not None
-            else await repo.get_strong_subjects(current_user.id)
+            else [s for s in cur_strong if s in enrolled]
         )
         new_weak = (
-            data.weak_subjects
+            list(dict.fromkeys(data.weak_subjects))
             if data.weak_subjects is not None
-            else await repo.get_weak_subjects(current_user.id)
+            else [s for s in cur_weak if s in enrolled]
         )
         overlap = set(new_strong) & set(new_weak)
         if overlap:
@@ -211,10 +279,13 @@ async def update_profile(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail=f"Subjects must be among enrolled subjects: {', '.join(sorted(invalid))}",
                 )
-        if data.strong_subjects is not None:
-            await repo.set_strong_subjects(current_user.id, new_strong)
-        if data.weak_subjects is not None:
-            await repo.set_weak_subjects(current_user.id, new_weak)
+        elif new_strong or new_weak:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Select subjects before marking strong or weak subjects.",
+            )
+        await repo.set_strong_subjects(current_user.id, new_strong)
+        await repo.set_weak_subjects(current_user.id, new_weak)
 
     pref_updates = {}
     for field in (

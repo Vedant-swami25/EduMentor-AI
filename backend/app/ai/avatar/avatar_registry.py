@@ -24,7 +24,7 @@ DEFAULT_AVATAR_PRESETS: tuple[AvatarPreset, ...] = (
         id="ananya_2d",
         display_name="Ananya (2D Mentor)",
         description="Warm, approachable AI teacher rendered locally in 2D with viseme lip-sync and gestures.",
-        recommended_voice_id="Kore",
+        recommended_voice_id="charvi",
         style={
             "skin": "#F2C6A0",
             "skin_shadow": "#E2AE86",
@@ -42,7 +42,7 @@ DEFAULT_AVATAR_PRESETS: tuple[AvatarPreset, ...] = (
         id="arjun_2d",
         display_name="Arjun (2D Presenter)",
         description="Clear, energetic AI science & math presenter rendered locally in 2D.",
-        recommended_voice_id="Puck",
+        recommended_voice_id="satvik",
         style={
             "skin": "#E6B48C",
             "skin_shadow": "#D19D74",

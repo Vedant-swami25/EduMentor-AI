@@ -21,8 +21,8 @@ from app.services.storage.factory import get_storage_service, get_storage_status
 
 def test_locked_nemotron_model_id():
     s = Settings(_env_file=None)
-    assert LOCKED_PRIMARY_MODEL == "nvidia/nemotron-3-ultra-550b-a55b"
-    assert s.NVIDIA_API_MODEL == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert LOCKED_PRIMARY_MODEL == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert s.NVIDIA_API_MODEL == "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
 
 def test_no_openai_required_in_phase1_settings():
@@ -146,13 +146,19 @@ async def test_app_starts_without_database_url():
         assert health.status_code == 200
         body = health.json()
         assert body["phase"] == 5
-        assert body["primary_model_locked"] == "nvidia/nemotron-3-ultra-550b-a55b"
-        assert body["embedding_model"] == "mistral-embed"
+        assert body["primary_model_locked"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        assert body["embedding_model"] == "jina-embeddings-v5-text-small"
         assert body["embedding_dim"] == 1024
-        assert body["mistral_ocr_enabled"] is False
-        assert body["gemini_tts_model"] == "gemini-3.8-flash-tts"
-        assert body["gemini_tts_fallback_model"] == "gemini-3.8-flash-lite-tts"
-        assert body["gemini_tts_free_tier_only"] is True
+        assert body["reranker_model"] == "jina-reranker-v3.5"
+        assert body["ocr_provider"] == "local"
+        assert body["ocr_engine"] == "tesseract"
+        assert body["ocr_available"] is True
+        assert body["tts_provider"] == "local"
+        assert body["tts_model"] == "mithi-v1-edge"
+        assert body["stt_provider"] == "local"
+        assert body["stt_model"] == "whisper-small"
+        assert body["stt_compute_type"] == "int8"
+        assert "gemini_tts_model" not in body
         assert "storage" in body
 
         # Legacy unmounted routes remain 404; Phase 2 teaching routes require auth

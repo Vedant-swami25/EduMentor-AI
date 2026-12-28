@@ -92,3 +92,23 @@ class TeachingLessonDetail(TeachingLessonSummary):
     lesson_json: dict[str, Any]
     sources_json: list[dict[str, Any]] = Field(default_factory=list)
     providers_used_json: list[str] = Field(default_factory=list)
+
+
+class LessonMessageRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+    answer_source: AnswerSource = "hybrid"
+    language: LanguageCode = "en"
+
+
+class LessonMessageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    lesson_id: UUID
+    role: str
+    intent: str
+    content: str
+    sources_json: list[dict[str, Any]] = Field(default_factory=list)
+    grounded: bool = False
+    error_code: str | None = None
+    created_at: datetime

@@ -1,4 +1,4 @@
-"""Structured lesson generation & validation using Nemotron 3 Ultra."""
+"""Structured lesson generation & validation using Nemotron 3.5 Super VL."""
 from __future__ import annotations
 
 from app.ai.orchestrator.provider_registry import ProviderRegistry
@@ -45,7 +45,7 @@ class LessonGenerator:
             prompt=user_prompt,
             system_prompt=system_prompt,
             temperature=0.45 if mode == "basic_overview" else 0.35,
-            max_tokens=3072,
+            max_tokens=4096,
             json_mode=True,
         )
         await self.usage_tracker.record(

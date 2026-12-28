@@ -13,7 +13,7 @@ def split_narration_for_tts(
     text: str, max_chars: int | None = None
 ) -> list[str]:
     """Split long narration text into TTS-friendly chunks preserving sentence meaning."""
-    limit = max_chars or settings.GEMINI_TTS_MAX_SEGMENT_CHARS
+    limit = max_chars or settings.TTS_MAX_SEGMENT_CHARS
     cleaned = (text or "").strip()
     if not cleaned:
         return []

@@ -34,28 +34,28 @@ describe("Phase 3 MediaTeacherPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTTSStatus.mockResolvedValue({
-      provider: "gemini_tts",
+      provider: "local",
       status: "NOT_CONFIGURED",
       configured: false,
       enabled: true,
-      primary_model: "gemini-3.8-flash-tts",
-      fallback_model: "gemini-3.8-flash-lite-tts",
-      free_tier_only: true,
-      free_tier_confirmed: false,
-      auto_paid_fallback: false,
-      limits: { max_rpm: 5, max_rpd: 50, max_segment_chars: 1200 },
+      primary_model: "mithi-v1-edge",
+      device: "cpu",
+      languages: ["en", "hi", "mr"],
+      voices_count: 10,
+      local_inference: true,
+      limits: { max_segment_chars: 400 },
     });
     mockGetTTSVoices.mockResolvedValue([
-      { voice_id: "Kore", display_name: "Kore — Warm Teacher", tone: "Warm", style_hint: "", recommended_languages: ["en", "hi"], gender_hint: "female" },
+      { voice_id: "charvi", display_name: "Charvi — Warm Teacher", tone: "Warm", style_hint: "", recommended_languages: ["en", "hi", "mr"], gender_hint: "female" },
     ]);
     mockListAvatarConfigs.mockResolvedValue([
-      { id: "ananya_2d", display_name: "Ananya (2D Mentor)", engine_type: "2d_vector", description: "", recommended_voice_id: "Kore", style_json: {}, is_active: true },
+      { id: "ananya_2d", display_name: "Ananya (2D Mentor)", engine_type: "2d_vector", description: "", recommended_voice_id: "charvi", style_json: {}, is_active: true },
     ]);
     mockGetLessonSegments.mockResolvedValue([]);
     mockListLessonMedia.mockResolvedValue({ videos: [] });
   });
 
-  it("displays student-friendly voice status without provider names and does NOT auto-generate", async () => {
+  it("displays student-friendly voice status without internal names and does NOT auto-generate", async () => {
     render(<MediaTeacherPanel lessonId="lesson-123" language="hi" />);
 
     await waitFor(() => {
@@ -64,7 +64,7 @@ describe("Phase 3 MediaTeacherPanel", () => {
     });
 
     const body = document.body.textContent || "";
-    for (const forbidden of ["Gemini", "GEMINI_API_KEY", "flash-tts", "Free-Tier", "D:\\EduMentorAI"]) {
+    for (const forbidden of ["Gemini", "GEMINI_API_KEY", "flash-tts", "Free-Tier", "Mithi", "Whisper", "D:\\EduMentorAI"]) {
       expect(body.toLowerCase()).not.toContain(forbidden.toLowerCase());
     }
 
@@ -98,7 +98,7 @@ describe("Phase 3 MediaTeacherPanel", () => {
       progress_pct: 5,
       current_stage: "Queued",
       total_segments: 1,
-      voice_id: "Kore",
+      voice_id: "charvi",
       avatar_id: "ananya_2d",
       language: "en",
       failed_segment_ids_json: [],
@@ -117,7 +117,7 @@ describe("Phase 3 MediaTeacherPanel", () => {
     await waitFor(() => {
       expect(mockCreateVideoJob).toHaveBeenCalledWith({
         lesson_id: "lesson-123",
-        voice_id: "Kore",
+        voice_id: "charvi",
         avatar_id: "ananya_2d",
         language: "en",
       });

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Header from "@/components/dashboard/Header";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import EmptyState from "@/components/ui/EmptyState";
+import ErrorState from "@/components/ui/ErrorState";
 import { useToast } from "@/components/ui/Toast";
 import {
   createAssessment,
@@ -17,10 +18,18 @@ import {
   type AssessmentResultRecord,
 } from "@/lib/api/learning";
 
+function createAttemptKey(assessmentId: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `sub-${assessmentId}-${crypto.randomUUID()}`;
+  }
+  return `sub-${assessmentId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export default function AssessmentPage() {
   const { addToast } = useToast();
   const [assessments, setAssessments] = useState<AssessmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [topic, setTopic] = useState("");
   const [difficulty, setDifficulty] = useState("medium");
@@ -30,15 +39,37 @@ export default function AssessmentPage() {
   const [active, setActive] = useState<AssessmentRecord | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<AssessmentResultRecord | null>(null);
+  const submitKeyRef = useRef<string>("");
+
+  const loadAssessments = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const rows = await listAssessments();
+      setAssessments(rows);
+    } catch {
+      setLoadError("We couldn't load your assessments right now. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     listAssessments()
       .then((rows) => {
-        if (!cancelled) setAssessments(rows);
+        if (!cancelled) {
+          setAssessments(rows);
+          setLoadError(null);
+        }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setLoadError("We couldn't load your assessments right now. Please try again.");
+        }
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -47,30 +78,25 @@ export default function AssessmentPage() {
     };
   }, []);
 
-  async function refresh() {
-    setLoading(true);
-    try {
-      setAssessments(await listAssessments());
-    } finally {
-      setLoading(false);
-    }
-  }
-
   async function handleCreate() {
-    if (!topic.trim()) return;
+    const clean = topic.trim();
+    if (!clean) {
+      addToast("error", "Please enter a topic for your assessment.");
+      return;
+    }
     setCreating(true);
     try {
       const created = await createAssessment({
-        topic: topic.trim(),
+        topic: clean,
         assessment_type: "practice",
         difficulty,
-        question_count: questionCount,
+        question_count: Math.max(1, Math.min(15, questionCount)),
       });
       setTopic("");
-      await refresh();
+      await loadAssessments();
       addToast("success", `Assessment created (${created.total_marks} marks).`);
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to create assessment.");
+      addToast("error", err instanceof Error ? err.message : "Could not create assessment.");
     } finally {
       setCreating(false);
     }
@@ -78,12 +104,14 @@ export default function AssessmentPage() {
 
   async function handleStart(a: AssessmentRecord) {
     setResult(null);
+    setSubmitError(null);
     try {
       const started = await startAssessment(a.id);
       setActive(started);
       setAnswers({});
+      submitKeyRef.current = createAttemptKey(started.id);
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Assessment is locked.");
+      addToast("error", err instanceof Error ? err.message : "This assessment is not unlocked yet.");
     }
   }
 
@@ -94,28 +122,36 @@ export default function AssessmentPage() {
         setActive(null);
         setResult(rows[0]);
       } else {
-        addToast("info", "No evaluated result found yet.");
+        addToast("info", "No completed result found yet.");
       }
-    } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to load results.");
+    } catch {
+      addToast("error", "Could not load assessment results. Please try again.");
     }
   }
 
   async function handleSubmit() {
-    if (!active) return;
+    if (!active || submitting) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
-      const idempKey = `sub-${active.id}-${Object.keys(answers).length}`;
+      if (!submitKeyRef.current) {
+        submitKeyRef.current = createAttemptKey(active.id);
+      }
       const res = await submitAssessment(active.id, {
         answers,
-        idempotency_key: idempKey,
+        idempotency_key: submitKeyRef.current,
       });
       setResult(res);
       setActive(null);
-      await refresh();
-      addToast("success", `Evaluated: ${res.percentage}%`);
+      submitKeyRef.current = "";
+      await loadAssessments();
+      addToast("success", `Score: ${res.percentage}%`);
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Submission failed.");
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "We couldn't submit your answers right now. Your answers are saved below so you can retry."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -124,10 +160,17 @@ export default function AssessmentPage() {
   return (
     <>
       <Header title="Assessment" />
-      <div className="px-4 md:px-6 py-6 md:py-8 max-w-5xl mx-auto space-y-6">
+      <div className="px-4 md:px-8 py-6 md:py-8 max-w-6xl mx-auto space-y-6 stagger-in">
         {/* Create Practice Assessment */}
-        <section className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-5 space-y-4">
-          <h2 className="text-lg font-bold">Create Practice Assessment</h2>
+        <section className="rounded-3xl glass-luxury gold-mesh-hero p-6 space-y-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#b8921f] dark:text-[#d4af37]">
+              Practice &amp; Review
+            </p>
+            <h2 className="font-serif text-2xl md:text-3xl font-semibold text-surface-900 dark:text-white mt-1">
+              Create a Practice Assessment
+            </h2>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
             <div className="md:col-span-2">
               <Input
@@ -139,26 +182,34 @@ export default function AssessmentPage() {
               />
             </div>
             <div>
-              <label htmlFor="assessment-difficulty" className="block text-xs font-semibold mb-1">
+              <label
+                htmlFor="assessment-difficulty"
+                className="block text-xs font-semibold text-surface-600 dark:text-slate-300 mb-1"
+              >
                 Difficulty
               </label>
               <select
                 id="assessment-difficulty"
                 value={difficulty}
                 onChange={(e) => setDifficulty(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-surface-300 dark:border-surface-700 bg-white dark:bg-surface-950 text-sm"
+                className="w-full px-3 py-2.5 rounded-xl border border-surface-300 dark:border-white/10 bg-white dark:bg-[#0f1520] text-sm text-surface-900 dark:text-white"
               >
                 <option value="easy">Easy</option>
                 <option value="medium">Medium</option>
                 <option value="hard">Hard</option>
               </select>
             </div>
-            <Button variant="primary" isLoading={creating} onClick={handleCreate}>
+            <Button
+              variant="primary"
+              isLoading={creating}
+              onClick={() => void handleCreate()}
+              className="shimmer-btn !text-[#0a0e14] font-semibold !border-0 rounded-xl"
+            >
               Create
             </Button>
           </div>
-          <div className="flex items-center gap-3 text-xs text-surface-500">
-            <label htmlFor="q-count">Questions:</label>
+          <div className="flex items-center gap-3 text-xs text-surface-500 dark:text-slate-400">
+            <label htmlFor="q-count">Questions (1–15):</label>
             <input
               id="q-count"
               type="number"
@@ -166,18 +217,20 @@ export default function AssessmentPage() {
               max={15}
               value={questionCount}
               onChange={(e) => setQuestionCount(Number(e.target.value))}
-              className="w-16 px-2 py-1 rounded-lg border border-surface-300 dark:border-surface-700 bg-white dark:bg-surface-950"
+              className="w-16 px-2 py-1 rounded-lg border border-surface-300 dark:border-white/10 bg-white dark:bg-[#0f1520] text-surface-900 dark:text-white"
             />
           </div>
         </section>
 
         {/* Active Assessment Attempt */}
         {active && active.questions && (
-          <section className="rounded-3xl border border-primary-300 dark:border-primary-800 bg-white dark:bg-surface-900 p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-surface-200 dark:border-surface-800 pb-3">
+          <section className="rounded-3xl glass-luxury border border-[#d4af37]/40 p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-surface-200 dark:border-white/[0.08] pb-3">
               <div>
-                <h3 className="text-lg font-bold">{active.topic}</h3>
-                <p className="text-xs text-surface-500">
+                <h3 className="font-serif text-xl font-semibold text-surface-900 dark:text-white">
+                  {active.topic}
+                </h3>
+                <p className="text-xs text-surface-500 dark:text-slate-400">
                   {active.difficulty} · {active.total_marks} marks
                   {active.time_limit_minutes ? ` · ${active.time_limit_minutes} min` : " · Untimed"}
                 </p>
@@ -187,14 +240,30 @@ export default function AssessmentPage() {
               </Button>
             </div>
 
+            {submitError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-danger-50 dark:bg-danger-950/50 border border-danger-200 dark:border-danger-700/40 text-xs text-danger-600 dark:text-danger-400"
+              >
+                {submitError}
+              </div>
+            )}
+
             <div className="space-y-4">
               {active.questions.map((q, idx) => (
-                <div key={q.id} className="p-4 rounded-xl border border-surface-200 dark:border-surface-800 space-y-2">
-                  <div className="flex justify-between text-xs text-surface-500">
-                    <span>Q{idx + 1} · {q.concept_label}</span>
+                <div
+                  key={q.id}
+                  className="p-4 rounded-2xl border border-surface-200 dark:border-white/[0.08] bg-white/60 dark:bg-white/[0.02] space-y-2"
+                >
+                  <div className="flex justify-between text-xs text-surface-500 dark:text-slate-400">
+                    <span>
+                      Q{idx + 1} · {q.concept_label}
+                    </span>
                     <span>{q.marks} mark(s)</span>
                   </div>
-                  <p className="font-medium text-sm">{q.question_text}</p>
+                  <p className="font-medium text-sm text-surface-900 dark:text-white">
+                    {q.question_text}
+                  </p>
                   {q.options_json.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {q.options_json.map((opt) => (
@@ -202,10 +271,10 @@ export default function AssessmentPage() {
                           key={opt}
                           type="button"
                           onClick={() => setAnswers((p) => ({ ...p, [q.id]: opt }))}
-                          className={`p-2.5 rounded-lg border text-left text-xs cursor-pointer ${
+                          className={`p-2.5 rounded-xl border text-left text-xs cursor-pointer transition-colors ${
                             answers[q.id] === opt
-                              ? "border-primary-500 bg-primary-50 dark:bg-primary-950/60"
-                              : "border-surface-200 dark:border-surface-700"
+                              ? "border-[#d4af37] bg-amber-50 dark:bg-[#d4af37]/15 text-surface-900 dark:text-white font-semibold"
+                              : "border-surface-200 dark:border-white/10 text-surface-700 dark:text-slate-300 hover:border-[#d4af37]/40"
                           }`}
                         >
                           {opt}
@@ -217,7 +286,7 @@ export default function AssessmentPage() {
                       rows={2}
                       value={answers[q.id] || ""}
                       onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-lg border border-surface-300 dark:border-surface-700 bg-white dark:bg-surface-950 text-sm resize-none"
+                      className="w-full px-3 py-2 rounded-xl border border-surface-300 dark:border-white/10 bg-white dark:bg-[#0f1520] text-sm text-surface-900 dark:text-white resize-none"
                       placeholder="Write your answer…"
                     />
                   )}
@@ -225,7 +294,13 @@ export default function AssessmentPage() {
               ))}
             </div>
 
-            <Button variant="primary" size="lg" isLoading={submitting} onClick={handleSubmit}>
+            <Button
+              variant="primary"
+              size="lg"
+              isLoading={submitting}
+              onClick={() => void handleSubmit()}
+              className="shimmer-btn !text-[#0a0e14] font-semibold !border-0 rounded-full px-8"
+            >
               Submit Assessment
             </Button>
           </section>
@@ -233,30 +308,30 @@ export default function AssessmentPage() {
 
         {/* Evaluation Result Review */}
         {result && (
-          <section className="rounded-3xl border border-accent-300 dark:border-accent-800 bg-white dark:bg-surface-900 p-6 space-y-5">
+          <section className="rounded-3xl glass-luxury border border-emerald-400/40 p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-xl font-bold">Assessment Result</h3>
-                <p className="text-xs text-surface-500">
+                <h3 className="font-serif text-2xl font-semibold text-surface-900 dark:text-white">
+                  Assessment Result
+                </h3>
+                <p className="text-xs text-surface-500 dark:text-slate-400">
                   Correct: {result.correct_count} · Partial: {result.partial_count} · Incorrect: {result.incorrect_count}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-3xl font-bold text-primary-600 dark:text-primary-400">
-                  {result.percentage}%
-                </p>
-                <p className="text-xs text-surface-500">
+                <p className="text-3xl font-bold gold-text-gradient">{result.percentage}%</p>
+                <p className="text-xs text-surface-500 dark:text-slate-400">
                   {result.total_score}/{result.max_score} marks
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-accent-50 dark:bg-accent-950/30">
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200">
                 <strong>Strong Concepts:</strong>{" "}
                 {result.strong_concepts_json.join(", ") || "None yet"}
               </div>
-              <div className="p-3 rounded-xl bg-warning-50 dark:bg-warning-950/30">
+              <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-[#d4af37]/10 text-amber-900 dark:text-[#f9d976]">
                 <strong>Needs Revision:</strong>{" "}
                 {result.weak_concepts_json.join(", ") || "None"}
               </div>
@@ -264,14 +339,23 @@ export default function AssessmentPage() {
 
             <div className="space-y-3">
               {result.question_reviews_json.map((r) => (
-                <div key={r.question_id} className="p-4 rounded-xl border border-surface-200 dark:border-surface-800 text-xs space-y-1">
+                <div
+                  key={r.question_id}
+                  className="p-4 rounded-2xl border border-surface-200 dark:border-white/[0.08] text-xs space-y-1 text-surface-800 dark:text-slate-200"
+                >
                   <div className="flex justify-between font-semibold">
                     <span>{r.question_text}</span>
-                    <span>{r.marks_awarded}/{r.max_marks}</span>
+                    <span>
+                      {r.marks_awarded}/{r.max_marks}
+                    </span>
                   </div>
-                  <p><strong>Your answer:</strong> {r.student_answer || "(blank)"}</p>
-                  <p><strong>Expected:</strong> {r.expected_answer}</p>
-                  <p className="text-surface-600 dark:text-surface-400">{r.feedback}</p>
+                  <p>
+                    <strong>Your answer:</strong> {r.student_answer || "(blank)"}
+                  </p>
+                  <p>
+                    <strong>Expected:</strong> {r.expected_answer}
+                  </p>
+                  <p className="text-surface-600 dark:text-slate-400">{r.feedback}</p>
                 </div>
               ))}
             </div>
@@ -280,33 +364,39 @@ export default function AssessmentPage() {
 
         {/* Assessments List */}
         {loading ? (
-          <LoadingSpinner size="md" label="Loading assessments…" />
+          <LoadingSpinner size="md" label="Loading assessments…" className="py-10" />
+        ) : loadError ? (
+          <div className="rounded-3xl glass-luxury p-8">
+            <ErrorState title="Could not load assessments" message={loadError} onRetry={loadAssessments} />
+          </div>
         ) : assessments.length === 0 ? (
-          <EmptyState
-            title="No assessments yet"
-            message="Create a practice assessment above or complete a Teaching Room lesson and its checkpoints."
-          />
+          <div className="rounded-3xl glass-luxury p-8">
+            <EmptyState
+              title="No assessments yet"
+              message="Create a practice assessment above or complete a Teaching Room lesson and its checkpoints."
+            />
+          </div>
         ) : (
           <div className="space-y-3">
             {assessments.map((a) => (
               <div
                 key={a.id}
-                className="p-4 rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 flex flex-wrap items-center justify-between gap-3"
+                className="p-5 rounded-3xl glass-luxury glass-luxury-hover flex flex-wrap items-center justify-between gap-3"
               >
                 <div>
-                  <p className="font-semibold text-sm">{a.topic}</p>
-                  <p className="text-xs text-surface-500">
-                    {a.assessment_type} · {a.difficulty} · {a.total_marks} marks · Status: {a.status}
+                  <p className="font-semibold text-sm text-surface-900 dark:text-white">{a.topic}</p>
+                  <p className="text-xs text-surface-500 dark:text-slate-400">
+                    {a.assessment_type} · {a.difficulty} · {a.total_marks} marks · {a.status.replace(/_/g, " ")}
                   </p>
                   {!a.unlocked && (
-                    <p className="text-xs text-warning-600 dark:text-warning-400 mt-1">
+                    <p className="text-xs text-amber-700 dark:text-[#f9d976] mt-1">
                       Locked: {a.unlock_reason}
                     </p>
                   )}
                 </div>
                 <div className="flex gap-2">
                   {a.status === "evaluated" ? (
-                    <Button size="sm" variant="outline" onClick={() => handleViewResult(a)}>
+                    <Button size="sm" variant="outline" onClick={() => void handleViewResult(a)}>
                       View Results
                     </Button>
                   ) : (
@@ -314,7 +404,8 @@ export default function AssessmentPage() {
                       size="sm"
                       variant="primary"
                       disabled={!a.unlocked}
-                      onClick={() => handleStart(a)}
+                      onClick={() => void handleStart(a)}
+                      className="gold-gradient !text-[#0a0e14] !border-0 font-semibold rounded-full px-5"
                     >
                       {a.status === "in_progress" ? "Resume" : "Start"}
                     </Button>

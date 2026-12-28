@@ -16,7 +16,7 @@ from app.db.models.teaching import (
     TeachingDocumentSection,
 )
 from app.db.repositories.learning_events import LearningEventRepository
-from app.services.storage.file_service import FileService
+from app.services.storage.file_service import FileNotFoundError_, FileService
 
 
 class DocumentService:
@@ -58,8 +58,13 @@ class DocumentService:
         )
         dup_doc = existing.scalar_one_or_none()
         if dup_doc is not None:
-            stored = await self.file_service.get_metadata(user_id, dup_doc.stored_file_id)
-            return dup_doc, stored, True
+            try:
+                stored = await self.file_service.get_metadata(user_id, dup_doc.stored_file_id)
+                return dup_doc, stored, True
+            except FileNotFoundError_:
+                # Prior backing stored_file was deleted/missing; clean stale pointer and re-upload
+                await self.session.delete(dup_doc)
+                await self.session.flush()
 
         stored_file = await self.file_service.save_upload(
             user_id=user_id,

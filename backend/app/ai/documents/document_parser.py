@@ -1,12 +1,46 @@
 """Local document text & table extraction (PDF, DOCX, PPT/PPTX, TXT, Image inspection).
 
-Always runs local extraction FIRST before considering paid Mistral OCR 4.1.
+Always runs local extraction FIRST (PDF, DOCX, PPTX, TXT).
 """
 from __future__ import annotations
 
 import io
 from dataclasses import dataclass, field
 from typing import Any
+
+
+def _strip_nul(value: str) -> str:
+    """Remove NUL bytes (0x00) that PostgreSQL UTF-8 columns strictly reject."""
+    return value.replace("\x00", "") if "\x00" in value else value
+
+
+def _clean_tables(tables: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    cleaned: list[dict[str, Any]] = []
+    for tbl in tables:
+        rows = tbl.get("rows") or []
+        cleaned.append(
+            {"rows": [[_strip_nul(str(c)) if c is not None else "" for c in row] for row in rows if row]}
+        )
+    return cleaned
+
+
+def is_garbled_font_text(text: str) -> bool:
+    """Detect PDFs whose embedded fonts lack a valid ToUnicode map (dingbats/CID tokens)."""
+    sample = (text or "").strip()
+    if len(sample) < 30:
+        return False
+    cid_hits = sample.count("(cid:")
+    if cid_hits >= 3:
+        return True
+    non_ws = [ch for ch in sample if not ch.isspace()]
+    if not non_ws:
+        return False
+    weird = sum(
+        1
+        for ch in non_ws
+        if (0x2460 <= ord(ch) <= 0x27BF) or (0xE000 <= ord(ch) <= 0xF8FF) or ord(ch) < 32
+    )
+    return (weird / len(non_ws)) > 0.35
 
 
 @dataclass
@@ -16,6 +50,9 @@ class ExtractedPage:
     extraction_method: str = "local"
     tables: list[dict[str, Any]] = field(default_factory=list)
     figure_refs: list[str] = field(default_factory=list)
+    ocr_confidence: float | None = None
+    ocr_warnings: list[str] = field(default_factory=list)
+    visual_note: str | None = None
 
 
 def extract_pdf_local(data: bytes) -> list[ExtractedPage]:
@@ -23,10 +60,13 @@ def extract_pdf_local(data: bytes) -> list[ExtractedPage]:
     import fitz  # PyMuPDF
 
     pages: list[ExtractedPage] = []
-    doc = fitz.open(stream=data, filetype="pdf")
+    try:
+        doc = fitz.open(stream=data, filetype="pdf")
+    except Exception as exc:
+        raise ValueError("Corrupted or unreadable PDF file.") from exc
     try:
         for idx, page in enumerate(doc, start=1):
-            text = (page.get_text("text") or "").strip()
+            text = _strip_nul((page.get_text("text") or "").strip())
             images = page.get_images(full=False)
             figure_refs = [f"page_{idx}_img_{i}" for i in range(1, len(images) + 1)]
             pages.append(
@@ -50,11 +90,9 @@ def extract_pdf_local(data: bytes) -> list[ExtractedPage]:
                     break
                 raw_tables = page.extract_tables() or []
                 if raw_tables:
-                    pages[idx - 1].tables = [
-                        {"rows": [[c or "" for c in row] for row in tbl]}
-                        for tbl in raw_tables
-                        if tbl
-                    ]
+                    pages[idx - 1].tables = _clean_tables(
+                        [{"rows": tbl} for tbl in raw_tables if tbl]
+                    )
     except Exception:
         # Table extraction is best-effort and must not fail text extraction
         pass
@@ -69,7 +107,7 @@ def extract_docx_local(data: bytes) -> list[ExtractedPage]:
     doc = DocxDocument(io.BytesIO(data))
     lines: list[str] = []
     for para in doc.paragraphs:
-        text = para.text.strip()
+        text = _strip_nul(para.text.strip())
         if not text:
             continue
         style_name = (para.style.name if para.style else "").lower()
@@ -84,7 +122,7 @@ def extract_docx_local(data: bytes) -> list[ExtractedPage]:
 
     tables: list[dict[str, Any]] = []
     for tbl in doc.tables:
-        rows = [[cell.text.strip() for cell in row.cells] for row in tbl.rows]
+        rows = [[_strip_nul(cell.text.strip()) for cell in row.cells] for row in tbl.rows]
         if rows:
             tables.append({"rows": rows})
 
@@ -109,11 +147,11 @@ def extract_pptx_local(data: bytes) -> list[ExtractedPage]:
         tables: list[dict[str, Any]] = []
         for shape in slide.shapes:
             if shape.has_text_frame:
-                txt = shape.text_frame.text.strip()
+                txt = _strip_nul(shape.text_frame.text.strip())
                 if txt:
                     lines.append(txt)
             if shape.has_table:
-                rows = [[cell.text.strip() for cell in row.cells] for row in shape.table.rows]
+                rows = [[_strip_nul(cell.text.strip()) for cell in row.cells] for row in shape.table.rows]
                 if rows:
                     tables.append({"rows": rows})
         pages.append(
@@ -136,25 +174,36 @@ def extract_text_local(data: bytes) -> list[ExtractedPage]:
     return [
         ExtractedPage(
             page_number=1,
-            text=text.strip(),
+            text=_strip_nul(text.strip()),
             extraction_method="text",
         )
     ]
 
 
 def inspect_image_local(data: bytes) -> list[ExtractedPage]:
-    """Images always require OCR for text extraction; inspect dimensions locally."""
-    from PIL import Image
+    """Validate & inspect image dimensions locally; marks page for local OCR."""
+    from PIL import Image, UnidentifiedImageError
 
-    with Image.open(io.BytesIO(data)) as img:
-        w, h = img.size
-        fmt = img.format or "IMAGE"
+    Image.MAX_IMAGE_PIXELS = 40_000_000
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img.load()  # Force full decode to detect corrupt/truncated images
+            w, h = img.size
+            fmt = img.format or "IMAGE"
+    except Image.DecompressionBombError as exc:
+        raise ValueError("Image resolution exceeds safe processing limits.") from exc
+    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
+        raise ValueError("Corrupted or unreadable image file.") from exc
     return [
         ExtractedPage(
             page_number=1,
             text="",
             extraction_method="image_needs_ocr",
             figure_refs=[f"image_{fmt}_{w}x{h}"],
+            visual_note=(
+                "Image preserved in your study library. OCR extracts printed text only; "
+                "visual interpretation of diagrams and charts is not yet supported."
+            ),
         )
     ]
 

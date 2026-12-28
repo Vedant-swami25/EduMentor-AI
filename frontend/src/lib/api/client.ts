@@ -3,9 +3,8 @@
    Aligned with FastAPI flat JSON responses & cookie sync
    ============================================ */
 
+import { API_BASE_URL } from "./config";
 import type { ApiError } from "@/lib/types";
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 const TOKEN_KEY = "edumentor_access_token";
 const REFRESH_TOKEN_KEY = "edumentor_refresh_token";
@@ -92,7 +91,7 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
   }
 }
 
-async function attemptTokenRefresh(): Promise<boolean> {
+export async function attemptTokenRefresh(): Promise<boolean> {
   const refreshToken = getStoredRefreshToken();
   if (!refreshToken) return false;
 
@@ -202,6 +201,6 @@ export const apiClient = {
     request<T>(endpoint, { ...options, method: "PUT", body }),
   patch: <T>(endpoint: string, body?: unknown, options?: Omit<RequestOptions, "method" | "body">) =>
     request<T>(endpoint, { ...options, method: "PATCH", body }),
-  delete: <T>(endpoint: string, options?: Omit<RequestOptions, "method" | "body">) =>
-    request<T>(endpoint, { ...options, method: "DELETE" }),
+  delete: <T>(endpoint: string, body?: unknown, options?: Omit<RequestOptions, "method" | "body">) =>
+    request<T>(endpoint, { ...options, method: "DELETE", body }),
 };

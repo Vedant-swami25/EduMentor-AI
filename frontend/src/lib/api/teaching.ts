@@ -3,9 +3,8 @@
    Aligned with /api/v1/teaching/* routes.
    ============================================ */
 
-import { apiClient, getStoredToken } from "./client";
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { apiClient, attemptTokenRefresh, clearTokens, getStoredToken } from "./client";
+import { API_BASE_URL } from "./config";
 
 export type LearningMode = "basic_overview" | "for_exam" | "topic_mastery";
 export type AnswerSource = "document_only" | "general_knowledge" | "hybrid";
@@ -24,6 +23,11 @@ export interface TeachingDocument {
   error_message?: string | null;
   structure_json: {
     chapters?: string[];
+    topics?: string[];
+    definitions_count?: number;
+    formulas_count?: number;
+    examples_count?: number;
+    tables_count?: number;
     sections_count?: number;
     has_uncertain_structure?: boolean;
   };
@@ -50,11 +54,16 @@ export interface StructuredLesson {
   learning_objectives: string[];
   prerequisite_knowledge: string[];
   introduction: string;
+  simple_explanation?: string;
+  detailed_explanation?: string;
+  definitions?: string[];
+  formulas?: string[];
   main_concepts: { title: string; explanation: string }[];
   step_by_step_explanations: { step_number: number; heading: string; detail: string }[];
   examples: string[];
   real_world_applications: string[];
   common_mistakes: string[];
+  important_points?: string[];
   knowledge_check_questions: {
     question: string;
     options: string[];
@@ -112,25 +121,65 @@ export async function listTeachingDocuments(): Promise<{
 }
 
 export async function uploadTeachingDocument(file: File): Promise<TeachingDocument> {
-  const formData = new FormData();
-  formData.append("file", file);
+  const sendUpload = async (token: string | null): Promise<Response> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    // Do NOT set Content-Type manually; the browser adds the multipart boundary.
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+    return fetch(`${API_BASE_URL}/api/v1/teaching/documents`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+  };
 
-  const token = getStoredToken();
-  const headers: Record<string, string> = {};
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
+  let res: Response;
+  try {
+    res = await sendUpload(getStoredToken());
+    if (res.status === 401) {
+      const refreshed = await attemptTokenRefresh();
+      if (refreshed) {
+        res = await sendUpload(getStoredToken());
+      } else {
+        clearTokens();
+        throw new Error("Session expired. Please sign in again.");
+      }
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Session expired")) {
+      throw err;
+    }
+    throw new Error("Could not reach the server to upload this file. Please try again.");
   }
 
-  const res = await fetch(`${API_BASE_URL}/api/v1/teaching/documents`, {
-    method: "POST",
-    headers,
-    body: formData,
-  });
-  const body = await res.json();
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = (await res.json()) as Record<string, unknown>;
+  } catch {
+    body = null;
+  }
+
   if (!res.ok) {
-    throw new Error(body?.detail || body?.message || "Document upload failed");
+    const detail =
+      typeof body?.detail === "string"
+        ? body.detail
+        : typeof body?.message === "string"
+        ? body.message
+        : res.status === 413
+        ? "This file is too large to upload."
+        : res.status === 503
+        ? "File storage is temporarily unavailable. Please try again later."
+        : `File upload failed (status ${res.status}).`;
+    throw new Error(detail);
   }
-  return body as TeachingDocument;
+
+  if (!body) {
+    throw new Error("Unexpected response from server after upload.");
+  }
+  return body as unknown as TeachingDocument;
 }
 
 export async function getDocumentStructure(docId: string): Promise<DocumentSection[]> {
@@ -170,6 +219,43 @@ export async function generateTopicLesson(payload: {
 export async function markLessonCompleted(lessonId: string): Promise<void> {
   await apiClient.post(
     `/api/v1/teaching/lessons/${encodeURIComponent(lessonId)}/complete`
+  );
+}
+
+export interface LessonMessage {
+  id: string;
+  lesson_id: string;
+  role: "student" | "teacher";
+  intent: string;
+  content: string;
+  sources_json: SourceCitation[];
+  grounded: boolean;
+  error_code?: string | null;
+  created_at: string;
+}
+
+export async function listLessonMessages(lessonId: string): Promise<LessonMessage[]> {
+  return apiClient.get<LessonMessage[]>(
+    `/api/v1/teaching/lessons/${encodeURIComponent(lessonId)}/messages`
+  );
+}
+
+export async function sendLessonMessage(
+  lessonId: string,
+  payload: {
+    message: string;
+    answer_source: AnswerSource;
+    language: LanguageCode;
+  }
+): Promise<
+  OrchestratorResponse<{
+    student_message_id?: string;
+    teacher_message?: LessonMessage;
+  }>
+> {
+  return apiClient.post(
+    `/api/v1/teaching/lessons/${encodeURIComponent(lessonId)}/messages`,
+    payload
   );
 }
 

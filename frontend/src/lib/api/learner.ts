@@ -23,10 +23,19 @@ export async function createStudentProfile(
 }
 
 export async function updateStudentProfile(data: {
+  name?: string;
+  education_level?: string;
+  board?: string | null;
+  board_region?: string | null;
+  subjects?: string[];
   preferred_language?: string;
   theme_preference?: ThemePreference;
   strong_subjects?: string[];
   weak_subjects?: string[];
+  available_learning_time?: string;
+  custom_learning_time?: number | null;
+  desired_depth?: string;
+  additional_context?: string | null;
 }): Promise<StudentProfile> {
   return apiClient.patch<StudentProfile>("/api/v1/students/profile", data);
 }

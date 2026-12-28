@@ -97,3 +97,26 @@ def detect_document_structure(pages: list[ExtractedPage]) -> list[DetectedSectio
                     sec.end_page = pages[-1].page_number
 
     return sections
+
+
+def summarize_structure(
+    sections: list[DetectedSection], pages: list[ExtractedPage]
+) -> dict:
+    """Build a concise, factual outline summary strictly from extracted content."""
+    chapters = [s.title for s in sections if s.section_type == "chapter"]
+    topics = [s.title for s in sections if s.section_type in {"section", "topic", "subtopic"}]
+    definitions = [s.title for s in sections if s.section_type == "definition"]
+    formulas = [s.title for s in sections if s.section_type == "formula"]
+    examples = [s.title for s in sections if s.section_type == "example"]
+    tables_count = sum(len(p.tables) for p in pages)
+
+    return {
+        "chapters": chapters,
+        "topics": topics,
+        "definitions_count": len(definitions),
+        "formulas_count": len(formulas),
+        "examples_count": len(examples),
+        "tables_count": tables_count,
+        "sections_count": len(sections),
+        "has_uncertain_structure": any(s.uncertain for s in sections),
+    }

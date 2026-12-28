@@ -26,6 +26,7 @@ from app.services.storage.paths import (
     build_generated_key,
     build_processing_key,
     build_upload_storage_key,
+    canonical_mime_for_extension,
     validate_upload_file,
 )
 
@@ -76,11 +77,13 @@ class FileService:
             )
 
         try:
-            sanitized_name, ext, rule = validate_upload_file(filename, content_type)
+            sanitized_name, ext, rule = validate_upload_file(
+                filename, content_type, content=content
+            )
         except ValueError as exc:
             raise FileValidationError(str(exc)) from exc
 
-        normalized_mime = (content_type or "").split(";", 1)[0].strip().lower()
+        normalized_mime = canonical_mime_for_extension(ext, content_type)
         stored_filename, storage_key = build_upload_storage_key(rule, user_id, ext)
 
         # 1. Persist binary via StorageService (atomic on LocalStorageAdapter)

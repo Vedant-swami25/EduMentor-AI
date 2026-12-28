@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,13 +13,16 @@ from app.ai.orchestrator.provider_registry import ProviderRegistry
 from app.ai.orchestrator.usage_tracker import UsageTracker
 from app.api.v1.deps import get_current_user
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.db.connection import get_db
-from app.db.models.teaching import TeachingDocument, TeachingLesson
+from app.db.models.teaching import LessonMessage, TeachingDocument, TeachingLesson
 from app.db.models.user import User
 from app.db.repositories.learning_events import LearningEventRepository
 from app.schemas.teaching import (
     AskQuestionRequest,
     GenerateLessonRequest,
+    LessonMessageRequest,
+    LessonMessageResponse,
     OrchestratorAPIResponse,
     TeachingDocumentListResponse,
     TeachingDocumentResponse,
@@ -30,6 +33,7 @@ from app.schemas.teaching import (
 from app.services.storage.file_service import FileValidationError
 
 router = APIRouter(prefix="/teaching", tags=["teaching"])
+logger = get_logger("teaching_api")
 
 
 def _doc_response(
@@ -66,14 +70,29 @@ def _doc_response(
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_teaching_document(
+    request: Request,
     file: UploadFile = File(...),
     title: str | None = Query(default=None, max_length=300),
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> TeachingDocumentResponse:
     """Upload a study document to D:\\EduMentorAI and run the honest processing pipeline."""
+    correlation_id = getattr(request.state, "correlation_id", None)
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    content = await file.read(max_bytes + 1)
+    try:
+        content = await file.read(max_bytes + 1)
+    except Exception as exc:
+        logger.warning(
+            "document_upload_read_failed",
+            correlation_id=correlation_id,
+            error_category="upload_read_failed",
+            error=type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not read the uploaded file. Please try again.",
+        ) from exc
+
     if len(content) > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -91,7 +110,24 @@ async def upload_teaching_document(
             auto_process=True,
         )
     except FileValidationError as exc:
+        logger.info(
+            "document_upload_rejected",
+            correlation_id=correlation_id,
+            error_category="file_validation_failed",
+            content_type=(file.content_type or "unknown"),
+        )
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except OSError as exc:
+        logger.error(
+            "document_upload_storage_unavailable",
+            correlation_id=correlation_id,
+            error_category="storage_unavailable",
+            error=type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="File storage is temporarily unavailable. Please try again later.",
+        ) from exc
 
     total_chunks, embedded_chunks = await service.get_chunk_count(doc.id)
     return _doc_response(doc, total_chunks, embedded_chunks, is_duplicate=is_dup)
@@ -202,11 +238,13 @@ async def get_processing_status(
 @router.post("/topics/lesson", response_model=OrchestratorAPIResponse)
 @router.post("/lessons", response_model=OrchestratorAPIResponse)
 async def generate_lesson(
+    request: Request,
     payload: GenerateLessonRequest,
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> OrchestratorAPIResponse:
-    orchestrator = EduMentorOrchestrator(session)
+    correlation_id = getattr(request.state, "correlation_id", None)
+    orchestrator = EduMentorOrchestrator(session, correlation_id=correlation_id)
     result = await orchestrator.generate_lesson(
         user_id=current_user.id,
         topic=payload.topic.strip(),
@@ -284,15 +322,74 @@ async def mark_lesson_completed(
     return {"success": True, "lesson_id": str(lesson.id), "completed": True}
 
 
+@router.get("/lessons/{lesson_id}/messages", response_model=list[LessonMessageResponse])
+async def list_lesson_messages(
+    lesson_id: UUID,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> list[LessonMessageResponse]:
+    """Load persistent follow-up conversation history for a student's own lesson."""
+    lesson = (
+        await session.execute(
+            select(TeachingLesson).where(
+                TeachingLesson.id == lesson_id,
+                TeachingLesson.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if lesson is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found.")
+    rows = (
+        await session.execute(
+            select(LessonMessage)
+            .where(LessonMessage.lesson_id == lesson.id, LessonMessage.user_id == current_user.id)
+            .order_by(LessonMessage.created_at)
+        )
+    ).scalars().all()
+    return [LessonMessageResponse.model_validate(r) for r in rows]
+
+
+@router.post("/lessons/{lesson_id}/messages", response_model=OrchestratorAPIResponse)
+async def send_lesson_message(
+    request: Request,
+    lesson_id: UUID,
+    payload: LessonMessageRequest,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> OrchestratorAPIResponse:
+    """Send a follow-up question/doubt/example/summary request inside an active lesson."""
+    correlation_id = getattr(request.state, "correlation_id", None)
+    orchestrator = EduMentorOrchestrator(session, correlation_id=correlation_id)
+    result = await orchestrator.reply_to_lesson(
+        user_id=current_user.id,
+        lesson_id=lesson_id,
+        message=payload.message.strip(),
+        answer_source=payload.answer_source,
+        language=payload.language,
+    )
+    if result.error_code == "LESSON_NOT_FOUND":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found.")
+    return OrchestratorAPIResponse(
+        success=result.success,
+        data=result.data,
+        providers_used=result.providers_used,
+        grounded=result.grounded,
+        error=result.error,
+        error_code=result.error_code,
+    )
+
+
 # ─── Questions (RAG / General / Hybrid) ───────────────
 
 @router.post("/questions", response_model=OrchestratorAPIResponse)
 async def ask_question(
+    request: Request,
     payload: AskQuestionRequest,
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> OrchestratorAPIResponse:
-    orchestrator = EduMentorOrchestrator(session)
+    correlation_id = getattr(request.state, "correlation_id", None)
+    orchestrator = EduMentorOrchestrator(session, correlation_id=correlation_id)
     result = await orchestrator.answer_question(
         user_id=current_user.id,
         question=payload.question.strip(),

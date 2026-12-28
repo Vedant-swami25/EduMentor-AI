@@ -16,7 +16,7 @@ from app.core.config import settings
 
 
 class GroqProvider(BaseAIProvider):
-    """Calls Groq OpenAI-compatible API using ``llama-3.3-70b-versatile``."""
+    """Calls Groq OpenAI-compatible API using ``qwen/qwen3.8-27b``."""
 
     name = "groq"
 

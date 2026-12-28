@@ -1,9 +1,7 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
 from datetime import datetime
 from uuid import UUID
 
-from app.db.models.document import ProcessingStatus, ProcessingStage, JobStatus
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DocumentUploadResponse(BaseModel):
@@ -16,33 +14,31 @@ class DocumentPageResponse(BaseModel):
     id: UUID
     document_id: UUID
     page_number: int
-    extracted_text: Optional[str]
+    extracted_text: str | None
     ocr_applied: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DocumentSectionResponse(BaseModel):
     id: UUID
     document_id: UUID
-    parent_section_id: Optional[UUID]
+    parent_section_id: UUID | None
     title: str
     level: int
     start_page: int
-    end_page: Optional[int]
+    end_page: int | None
     order_idx: int
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DocumentChunkResponse(BaseModel):
     id: UUID
     document_id: UUID
-    section_id: Optional[UUID]
+    section_id: UUID | None
     page_number: int
     chunk_index: int
     content: str
@@ -50,8 +46,7 @@ class DocumentChunkResponse(BaseModel):
     has_embedding: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DocumentProcessingJobResponse(BaseModel):
@@ -59,13 +54,12 @@ class DocumentProcessingJobResponse(BaseModel):
     document_id: UUID
     stage: str
     status: str
-    error_message: Optional[str]
-    started_at: Optional[datetime]
-    completed_at: Optional[datetime]
+    error_message: str | None
+    started_at: datetime | None
+    completed_at: datetime | None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DocumentResponse(BaseModel):
@@ -75,19 +69,18 @@ class DocumentResponse(BaseModel):
     mime_type: str
     file_size: int
     storage_key: str
-    page_count: Optional[int]
+    page_count: int | None
     processing_status: str
-    processing_error: Optional[str]
+    processing_error: str | None
     extracted_text_available: bool
     created_at: datetime
     updated_at: datetime
-    pages: List[DocumentPageResponse] = []
-    sections: List[DocumentSectionResponse] = []
-    chunks: List[DocumentChunkResponse] = []
-    processing_jobs: List[DocumentProcessingJobResponse] = []
+    pages: list[DocumentPageResponse] = []
+    sections: list[DocumentSectionResponse] = []
+    chunks: list[DocumentChunkResponse] = []
+    processing_jobs: list[DocumentProcessingJobResponse] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DocumentListItem(BaseModel):
@@ -95,17 +88,16 @@ class DocumentListItem(BaseModel):
     original_filename: str
     mime_type: str
     file_size: int
-    page_count: Optional[int]
+    page_count: int | None
     processing_status: str
     extracted_text_available: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DocumentListResponse(BaseModel):
-    documents: List[DocumentListItem]
+    documents: list[DocumentListItem]
     total: int
     page: int
     page_size: int
@@ -121,14 +113,14 @@ class SourceCitation(BaseModel):
     document_id: UUID
     document_name: str
     page_number: int
-    section_title: Optional[str] = None
-    chapter_title: Optional[str] = None
+    section_title: str | None = None
+    chapter_title: str | None = None
     chunk_preview: str
 
 
 class DocumentAskResponse(BaseModel):
     answer: str
-    sources: List[SourceCitation]
+    sources: list[SourceCitation]
     grounded: bool
     language: str
 

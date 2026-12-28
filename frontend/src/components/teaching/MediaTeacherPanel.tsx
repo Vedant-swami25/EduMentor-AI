@@ -49,7 +49,7 @@ const ACTIVE_STATUSES = new Set([
 ]);
 
 const INTERNAL_MEDIA_RE =
-  /nvidia|nemotron|mistral|groq|gemini|tts|api[_\s]?key|free[_\s]?tier|google ai studio|billing|quota|d:\\|ffmpeg|model/i;
+  /nvidia|nemotron|mistral|groq|gemini|mithi|whisper|tts|stt|api[_\s]?key|free[_\s]?tier|google ai studio|billing|quota|d:\\|\/app\/models|ffmpeg|model/i;
 
 function formatMediaMessage(raw: string | null | undefined, fallback: string): string {
   if (!raw) return fallback;
@@ -113,7 +113,7 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
   const [ttsStatus, setTtsStatus] = useState<TTSStatus | null>(null);
   const [voices, setVoices] = useState<VoiceProfile[]>([]);
   const [avatars, setAvatars] = useState<AvatarConfig[]>([]);
-  const [voiceId, setVoiceId] = useState("Kore");
+  const [voiceId, setVoiceId] = useState("charvi");
   const [avatarId, setAvatarId] = useState("ananya_2d");
 
   const [segments, setSegments] = useState<LessonSegment[]>([]);

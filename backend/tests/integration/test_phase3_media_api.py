@@ -1,9 +1,8 @@
 """Phase 3 end-to-end integration test:
-Lesson -> Script -> Mocked Gemini TTS (with audio caching!) -> Local 2D Avatar ->
-Diagram PNG -> Real FFmpeg 16:9 MP4 + WebVTT on D:\\EduMentorAI\\ ->
-Range-capable authenticated streaming -> Cross-student isolation -> Full cleanup.
-
-ZERO paid API calls made.
+Lesson -> Script -> Local Mithi TTS (mocked for speed, with audio caching!) ->
+Local 2D Avatar -> Diagram PNG -> Real FFmpeg 16:9 MP4 + WebVTT ->
+Range-capable authenticated streaming -> Local STT route validation ->
+Cross-student isolation -> Full cleanup.
 """
 from __future__ import annotations
 
@@ -20,8 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.providers.base_provider import ProviderResponse, ProviderUsage
 from app.ai.providers.nvidia_provider import NvidiaProvider
+from app.ai.stt.whisper_stt_provider import STTResult, WhisperLocalSTTProvider
 from app.ai.tts.audio_validator import wrap_pcm_to_wav
-from app.ai.tts.gemini_tts_provider import GeminiTTSProvider, GeminiTTSResult
+from app.ai.tts.mithi_tts_provider import LocalTTSResult, MithiLocalTTSProvider
 from app.ai.video.job_runner import MediaJobRunner
 from app.core.config import settings
 from app.db.models.media import AudioAsset, LessonSegment, VideoAsset
@@ -63,10 +63,6 @@ async def _signup_and_onboard(client: AsyncClient, email: str) -> str:
 async def test_phase3_media_pipeline_streaming_caching_and_isolation(
     client: AsyncClient, test_session: AsyncSession, monkeypatch
 ):
-    # Enable free-tier-confirmed flag ONLY inside this mocked test
-    monkeypatch.setattr(settings, "GEMINI_TTS_ENABLED", True)
-    monkeypatch.setattr(settings, "GEMINI_TTS_FREE_TIER_ONLY", True)
-    monkeypatch.setattr(settings, "GEMINI_TTS_FREE_TIER_CONFIRMED", True)
     monkeypatch.setattr(settings, "VIDEO_WIDTH", 640)
     monkeypatch.setattr(settings, "VIDEO_HEIGHT", 360)
     monkeypatch.setattr(settings, "VIDEO_FPS", 8)
@@ -91,31 +87,48 @@ async def test_phase3_media_pipeline_streaming_caching_and_isolation(
     async def fake_nvidia_generate(self, *args, **kwargs):
         return ProviderResponse(
             text=fake_lesson_json,
-            model="nvidia/nemotron-3-ultra-550b-a55b",
+            model="nvidia/nemotron-3.5-super-vl-120b-a12b",
             provider="nvidia",
             usage=ProviderUsage(input_tokens=50, output_tokens=80),
         )
 
     tts_calls = 0
 
-    async def fake_tts_synthesize(self, *, text: str, model: str, voice_id: str, style_hint: str = ""):
+    async def fake_tts_synthesize(self, *, text: str, language: str = "en", voice_id: str | None = None):
         nonlocal tts_calls
         tts_calls += 1
-        # Realistic speech duration proportional to word count so truncation guard passes
         dur = max(0.8, min(4.0, len(text.split()) * 0.16))
-        return GeminiTTSResult(
-            wav_bytes=_make_speech_wav(dur),
-            model=model,
-            voice_id=voice_id,
+        wav = _make_speech_wav(dur)
+        return LocalTTSResult(
+            wav_bytes=wav,
+            model="mithi-v1-edge",
+            voice_id=voice_id or "charvi",
+            language=language,
             sample_rate=24000,
-            input_tokens=10,
-            output_tokens=40,
+            duration_sec=dur,
+            latency_ms=10.0,
+            device="cpu",
+        )
+
+    async def fake_stt_transcribe(self, audio_bytes: bytes, *, filename: str = "recording.wav", language_hint: str | None = None):
+        return STTResult(
+            text="What is Ohm's Law?",
+            language="en",
+            language_probability=0.98,
+            duration_sec=1.5,
+            latency_ms=250.0,
+            model="whisper-small",
+            device="cpu",
+            compute_type="int8",
+            is_silent=False,
         )
 
     monkeypatch.setattr(NvidiaProvider, "is_configured", property(lambda _self: True))
     monkeypatch.setattr(NvidiaProvider, "generate", fake_nvidia_generate)
-    monkeypatch.setattr(GeminiTTSProvider, "is_configured", property(lambda _self: True))
-    monkeypatch.setattr(GeminiTTSProvider, "synthesize", fake_tts_synthesize)
+    monkeypatch.setattr(MithiLocalTTSProvider, "is_available", property(lambda _self: True))
+    monkeypatch.setattr(MithiLocalTTSProvider, "synthesize", fake_tts_synthesize)
+    monkeypatch.setattr(WhisperLocalSTTProvider, "is_available", property(lambda _self: True))
+    monkeypatch.setattr(WhisperLocalSTTProvider, "transcribe", fake_stt_transcribe)
 
     token_a = await _signup_and_onboard(client, "phase3_a@example.com")
     token_b = await _signup_and_onboard(client, "phase3_b@example.com")
@@ -124,16 +137,42 @@ async def test_phase3_media_pipeline_streaming_caching_and_isolation(
 
     # 1. Unauthorized access blocked
     assert (await client.get("/api/v1/teaching/tts/status")).status_code == 401
+    assert (await client.get("/api/v1/teaching/stt/status")).status_code == 401
 
-    # 2. TTS status, voices & avatar configs
+    # 2. Local TTS/STT status, voices & avatar configs
     tstat = await client.get("/api/v1/teaching/tts/status", headers=hdr_a)
     assert tstat.status_code == 200
-    assert tstat.json()["primary_model"] == "gemini-3.8-flash-tts"
-    assert tstat.json()["fallback_model"] == "gemini-3.8-flash-lite-tts"
+    assert tstat.json()["provider"] == "local"
+    assert tstat.json()["primary_model"] == "mithi-v1-edge"
+    assert tstat.json()["local_inference"] is True
+
+    sstat = await client.get("/api/v1/teaching/stt/status", headers=hdr_a)
+    assert sstat.status_code == 200
+    assert sstat.json()["provider"] == "local"
+    assert sstat.json()["model"] == "whisper-small"
+    assert sstat.json()["compute_type"] == "int8"
+
+    # STT upload route validation & transcription
+    bad_ext = await client.post(
+        "/api/v1/teaching/stt/transcribe",
+        headers=hdr_a,
+        files={"file": ("evil.exe", b"mz" * 20, "application/octet-stream")},
+    )
+    assert bad_ext.status_code == 415
+
+    stt_ok = await client.post(
+        "/api/v1/teaching/stt/transcribe",
+        headers=hdr_a,
+        files={"file": ("question.wav", _make_speech_wav(0.5), "audio/wav")},
+        data={"language_hint": "en"},
+    )
+    assert stt_ok.status_code == 200, stt_ok.text
+    assert stt_ok.json()["text"] == "What is Ohm's Law?"
+    assert stt_ok.json()["language"] == "en"
 
     voices = await client.get("/api/v1/teaching/tts/voices?language=hi", headers=hdr_a)
     assert voices.status_code == 200
-    assert len(voices.json()["voices"]) >= 3
+    assert len(voices.json()["voices"]) == 10
 
     avatars = await client.get("/api/v1/teaching/avatar/configs", headers=hdr_a)
     assert avatars.status_code == 200
@@ -151,7 +190,7 @@ async def test_phase3_media_pipeline_streaming_caching_and_isolation(
     sres = await client.post(f"/api/v1/teaching/lessons/{lesson_id}/script", headers=hdr_a)
     assert sres.status_code == 200, sres.text
     segs = sres.json()
-    assert len(segs) == 3  # title_slide, formula_card, summary_board
+    assert len(segs) == 3
 
     # 4. Run job deterministically using MediaJobRunner & verify duplicate-job guard
     adapter = LocalStorageAdapter(root_path=settings.LOCAL_STORAGE_ROOT)
@@ -166,17 +205,16 @@ async def test_phase3_media_pipeline_streaming_caching_and_isolation(
         job, is_dup = await runner.create_or_get_job(
             user_id=lesson_row.user_id,
             lesson=lesson_row,
-            voice_id="Kore",
+            voice_id="charvi",
             avatar_id="ananya_2d",
             language="en",
         )
         assert is_dup is False
 
-        # Duplicate active job returns same job ID
         dup_job, is_dup2 = await runner.create_or_get_job(
             user_id=lesson_row.user_id,
             lesson=lesson_row,
-            voice_id="Kore",
+            voice_id="charvi",
             avatar_id="ananya_2d",
             language="en",
         )
@@ -190,7 +228,6 @@ async def test_phase3_media_pipeline_streaming_caching_and_isolation(
         assert len(finished.output_video_ids_json) == 1
         assert tts_calls == 3
 
-        # Collect generated D:\ keys for cleanup
         for v in (await test_session.execute(select(VideoAsset))).scalars().all():
             created_keys.extend(
                 [k for k in (v.video_storage_key, v.caption_storage_key, v.thumbnail_storage_key) if k]
@@ -243,14 +280,15 @@ async def test_phase3_media_pipeline_streaming_caching_and_isolation(
         preview = await client.post(
             "/api/v1/teaching/tts/preview",
             headers=hdr_a,
-            json={"text": segs[0]["narration_text"], "voice_id": "Kore", "language": "en"},
+            json={"text": segs[0]["narration_text"], "voice_id": "charvi", "language": "en"},
         )
         assert preview.status_code == 200
         assert tts_calls == calls_before
 
         usage = await client.get("/api/v1/teaching/tts/usage", headers=hdr_a)
         assert usage.status_code == 200
-        assert usage.json()["cache_hits"] >= 1
+        assert usage.json()["local_inference"] is True
+        assert usage.json()["audio_assets_count"] >= 3
     finally:
         for key in set(created_keys):
             try:

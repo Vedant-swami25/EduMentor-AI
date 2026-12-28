@@ -5,7 +5,7 @@ from typing import Any
 
 from app.ai.providers.base_provider import BaseAIProvider
 from app.ai.providers.groq_provider import GroqProvider
-from app.ai.providers.mistral_provider import MistralProvider
+from app.ai.providers.jina_provider import JinaProvider
 from app.ai.providers.nvidia_provider import NvidiaProvider
 
 
@@ -13,17 +13,17 @@ class ProviderRegistry:
     def __init__(
         self,
         nvidia: NvidiaProvider | None = None,
-        mistral: MistralProvider | None = None,
+        jina: JinaProvider | None = None,
         groq: GroqProvider | None = None,
     ) -> None:
         self.nvidia = nvidia or NvidiaProvider()
-        self.mistral = mistral or MistralProvider()
+        self.jina = jina or JinaProvider()
         self.groq = groq or GroqProvider()
 
-    def get(self, name: str) -> BaseAIProvider:
-        mapping: dict[str, BaseAIProvider] = {
+    def get(self, name: str) -> BaseAIProvider | JinaProvider:
+        mapping: dict[str, BaseAIProvider | JinaProvider] = {
             "nvidia": self.nvidia,
-            "mistral": self.mistral,
+            "jina": self.jina,
             "groq": self.groq,
         }
         if name not in mapping:
@@ -33,6 +33,6 @@ class ProviderRegistry:
     def get_all_statuses(self) -> dict[str, dict[str, Any]]:
         return {
             "nvidia": self.nvidia.health_status(),
-            "mistral": self.mistral.health_status(),
+            "jina": self.jina.health_status(),
             "groq": self.groq.health_status(),
         }

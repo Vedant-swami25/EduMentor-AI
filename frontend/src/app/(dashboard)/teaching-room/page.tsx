@@ -8,9 +8,11 @@
    3 Languages: English, Hindi, Hinglish
    ============================================ */
 
-import { useState, useEffect, useRef } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import Header from "@/components/dashboard/Header";
 import InteractiveCheckpoints from "@/components/teaching/InteractiveCheckpoints";
+import LessonConversationPanel from "@/components/teaching/LessonConversationPanel";
 import MediaTeacherPanel from "@/components/teaching/MediaTeacherPanel";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -38,7 +40,31 @@ import {
 const INTERNAL_TERM_RE =
   /nvidia|nemotron|mistral|groq|gemini|llama|orchestrat|api[_\s]?key|ocr\s*4|d:\\|free[_\s]?tier|model\s*id|embedding|pgvector|rag\b|primary\s*brain|404|429|500/i;
 
-function formatStudentMessage(raw: string | null | undefined, fallback: string): string {
+const ERROR_CODE_MESSAGES: Record<string, string> = {
+  AUTH_ERROR: "Unable to connect to the teaching service due to an authentication issue.",
+  INVALID_REQUEST: "Please check your topic details and try again.",
+  PROVIDER_ACCESS_DENIED:
+    "This teaching service is temporarily unavailable due to access permissions. Please try again later.",
+  PROVIDER_UNAVAILABLE: "The teaching service is temporarily unavailable. Please try again shortly.",
+  RATE_LIMIT_EXCEEDED: "Too many requests right now. Please wait a moment and try again.",
+  PROVIDER_TIMEOUT: "Generating this took longer than expected. Please try again.",
+  NOT_CONFIGURED: "This teaching feature is not configured yet. Please check back later.",
+  BUDGET_EXCEEDED: "Today's usage limit has been reached. Please try again tomorrow.",
+  INVALID_AI_RESPONSE: "We received an unexpected response while preparing your lesson. Please try again.",
+  LESSON_VALIDATION_ERROR: "We received an incomplete lesson format. Please try generating again.",
+  DATABASE_PERSISTENCE_ERROR: "Your lesson could not be saved right now. Please try again.",
+  INSUFFICIENT_DOCUMENT_CONTEXT:
+    "The uploaded document does not contain enough relevant content for this topic.",
+};
+
+function formatStudentMessage(
+  raw: string | null | undefined,
+  fallback: string,
+  errorCode?: string | null
+): string {
+  if (errorCode && ERROR_CODE_MESSAGES[errorCode]) {
+    return ERROR_CODE_MESSAGES[errorCode];
+  }
   if (!raw) return fallback;
   return INTERNAL_TERM_RE.test(raw) ? fallback : raw;
 }
@@ -47,12 +73,12 @@ type RoomTab = "topic" | "document";
 
 const STATUS_BADGE: Record<TeachingDocument["status"], { label: string; cls: string }> = {
   uploaded: { label: "Uploaded", cls: "bg-surface-200 text-surface-700 dark:bg-surface-800 dark:text-surface-300" },
-  queued: { label: "Queued", cls: "bg-surface-200 text-surface-700 dark:bg-surface-800 dark:text-surface-300" },
+  queued: { label: "Uploaded", cls: "bg-surface-200 text-surface-700 dark:bg-surface-800 dark:text-surface-300" },
   processing: { label: "Processing", cls: "bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300" },
   ocr_required: { label: "Needs Scan Reading", cls: "bg-warning-100 text-warning-700 dark:bg-warning-950 dark:text-warning-300" },
-  embedding: { label: "Indexing", cls: "bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300" },
-  ready: { label: "Ready", cls: "bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300" },
-  failed: { label: "Failed", cls: "bg-danger-50 text-danger-600 dark:bg-danger-950 dark:text-danger-400" },
+  embedding: { label: "Analyzing", cls: "bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300" },
+  ready: { label: "Ready to Learn", cls: "bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300" },
+  failed: { label: "Processing Failed", cls: "bg-danger-50 text-danger-600 dark:bg-danger-950 dark:text-danger-400" },
 };
 
 const EXAMPLE_TOPICS = [
@@ -81,11 +107,22 @@ const SOURCE_OPTIONS: { value: AnswerSource; label: string }[] = [
   { value: "hybrid", label: "Combine Both" },
 ];
 
-export default function TeachingRoomPage() {
+function TeachingRoomContent() {
   const { addToast } = useToast();
+  const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [tab, setTab] = useState<RoomTab>("document");
+  const initialTopicParam = searchParams.get("topic") || "";
+  const initialDocParam = searchParams.get("doc") || "";
+  const initialModeParam = searchParams.get("mode") as LearningMode | null;
+  const validInitialMode: LearningMode =
+    initialModeParam === "basic_overview" ||
+    initialModeParam === "for_exam" ||
+    initialModeParam === "topic_mastery"
+      ? initialModeParam
+      : "basic_overview";
+
+  const [tab, setTab] = useState<RoomTab>(initialTopicParam ? "topic" : "document");
 
   // Documents state
   const [documents, setDocuments] = useState<TeachingDocument[]>([]);
@@ -95,8 +132,8 @@ export default function TeachingRoomPage() {
   const [sections, setSections] = useState<DocumentSection[]>([]);
 
   // Topic & Lesson state
-  const [topic, setTopic] = useState("");
-  const [mode, setMode] = useState<LearningMode>("basic_overview");
+  const [topic, setTopic] = useState(initialTopicParam);
+  const [mode, setMode] = useState<LearningMode>(validInitialMode);
   const [language, setLanguage] = useState<LanguageCode>("en");
   const [answerSource, setAnswerSource] = useState<AnswerSource>("document_only");
   const [examDetails, setExamDetails] = useState("");
@@ -119,7 +156,20 @@ export default function TeachingRoomPage() {
     let cancelled = false;
     listTeachingDocuments()
       .then((res) => {
-        if (!cancelled) setDocuments(res.documents);
+        if (cancelled) return;
+        setDocuments(res.documents);
+        if (initialDocParam) {
+          const match = res.documents.find((d) => d.id === initialDocParam);
+          if (match) {
+            setSelectedDoc(match);
+            setTab("document");
+            getDocumentStructure(match.id)
+              .then((secs) => {
+                if (!cancelled) setSections(secs);
+              })
+              .catch(() => {});
+          }
+        }
       })
       .catch(() => {
         // Keep empty state honestly
@@ -130,7 +180,7 @@ export default function TeachingRoomPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialDocParam]);
 
   async function refreshDocs() {
     setDocsLoading(true);
@@ -227,10 +277,14 @@ export default function TeachingRoomPage() {
         exam_details: mode === "for_exam" && examDetails.trim() ? examDetails.trim() : null,
       });
       if (!res.success || !res.data.lesson) {
+        if (res.error_code) {
+          console.warn("Lesson generation failed with category:", res.error_code);
+        }
         setLessonError(
           formatStudentMessage(
             res.error,
-            "We couldn't generate this lesson right now. Please try again shortly."
+            "We couldn't generate this lesson right now. Please try again shortly.",
+            res.error_code
           )
         );
         return;
@@ -264,10 +318,14 @@ export default function TeachingRoomPage() {
         language,
       });
       if (!res.success) {
+        if (res.error_code) {
+          console.warn("Question answering failed with category:", res.error_code);
+        }
         setQaError(
           formatStudentMessage(
             res.error,
-            "We couldn't answer that question right now. Please try again shortly."
+            "We couldn't answer that question right now. Please try again shortly.",
+            res.error_code
           )
         );
         return;
@@ -516,35 +574,89 @@ export default function TeachingRoomPage() {
                         <h4 className="font-bold text-surface-900 dark:text-white">
                           {selectedDoc.title}
                         </h4>
-                        <p className="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
-                          Extracted Structure ({sections.length} items)
+                        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                          <span className="px-2 py-0.5 rounded-full bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300">
+                            {selectedDoc.page_count} page(s)
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-primary-50 dark:bg-primary-950 text-primary-700 dark:text-primary-300">
+                            {(selectedDoc.structure_json?.chapters?.length || 0)} chapter(s)
+                          </span>
+                          {(selectedDoc.structure_json?.definitions_count || 0) > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-accent-50 dark:bg-accent-950 text-accent-700 dark:text-accent-300">
+                              {selectedDoc.structure_json.definitions_count} definition(s)
+                            </span>
+                          )}
+                          {(selectedDoc.structure_json?.formulas_count || 0) > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-accent-50 dark:bg-accent-950 text-accent-700 dark:text-accent-300">
+                              {selectedDoc.structure_json.formulas_count} formula(s)
+                            </span>
+                          )}
+                          {(selectedDoc.structure_json?.examples_count || 0) > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300">
+                              {selectedDoc.structure_json.examples_count} example(s)
+                            </span>
+                          )}
+                          {(selectedDoc.structure_json?.tables_count || 0) > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300">
+                              {selectedDoc.structure_json.tables_count} table(s)
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-surface-500 dark:text-surface-400 mt-3">
+                          Document Outline ({sections.length} detected items)
                         </p>
                         {sections.length > 0 ? (
-                          <ul className="mt-3 max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                          <ul className="mt-2 max-h-56 overflow-y-auto space-y-1.5 pr-1">
                             {sections.map((sec) => (
                               <li
                                 key={sec.id}
                                 className="flex items-center justify-between gap-2 text-xs p-2 rounded-lg bg-surface-50 dark:bg-surface-950"
                               >
+                                <div className="min-w-0 flex-1">
+                                  <span className="text-[10px] uppercase tracking-wider text-surface-400 mr-1.5">
+                                    {sec.section_type}
+                                  </span>
+                                  <span className="font-medium text-surface-800 dark:text-surface-200">
+                                    {sec.title}
+                                  </span>
+                                  <span className="ml-1.5 text-[10px] text-surface-400">
+                                    p.{sec.start_page}
+                                  </span>
+                                </div>
                                 <button
                                   type="button"
                                   onClick={() => handleGenerateLesson(sec.title, selectedDoc.id)}
-                                  className="text-left font-medium text-surface-800 dark:text-surface-200 hover:text-primary-600 truncate cursor-pointer"
+                                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-primary-600 text-white hover:bg-primary-700 whitespace-nowrap cursor-pointer"
                                 >
-                                  {sec.title}
+                                  Learn This Topic
                                 </button>
-                                <span className="text-surface-400 whitespace-nowrap">
-                                  p.{sec.start_page}
-                                  {sec.uncertain ? " · uncertain" : ""}
-                                </span>
                               </li>
                             ))}
                           </ul>
                         ) : (
                           <p className="text-xs text-surface-400 mt-2">
-                            No headings detected yet.
+                            No headings detected automatically. Enter a topic below to learn from this document.
                           </p>
                         )}
+                        <div className="mt-3 pt-3 border-t border-surface-100 dark:border-surface-800 flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={topic}
+                            onChange={(e) => setTopic(e.target.value)}
+                            placeholder="Or enter a topic from this document…"
+                            aria-label="Manual topic from document"
+                            className="flex-1 px-3 py-1.5 rounded-xl border border-surface-300 dark:border-surface-700 bg-white dark:bg-surface-950 text-xs text-surface-900 dark:text-white placeholder:text-surface-400"
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            isLoading={generating}
+                            disabled={!topic.trim()}
+                            onClick={() => handleGenerateLesson(topic, selectedDoc.id)}
+                          >
+                            Teach Topic
+                          </Button>
+                        </div>
                       </div>
 
                       <div className="pt-4 border-t border-surface-200 dark:border-surface-800 space-y-3">
@@ -722,6 +834,50 @@ export default function TeachingRoomPage() {
               </p>
             </div>
 
+            {activeLesson.simple_explanation && (
+              <div className="p-4 rounded-xl bg-accent-50/70 dark:bg-accent-950/30 border border-accent-200/70 dark:border-accent-800/60">
+                <h3 className="text-sm font-semibold mb-1.5">Simple Explanation</h3>
+                <p className="text-sm text-surface-800 dark:text-surface-200 leading-relaxed">
+                  {activeLesson.simple_explanation}
+                </p>
+              </div>
+            )}
+
+            {activeLesson.detailed_explanation && (
+              <div>
+                <h3 className="text-base font-semibold mb-2">Detailed Explanation</h3>
+                <p className="text-sm text-surface-700 dark:text-surface-300 leading-relaxed whitespace-pre-wrap">
+                  {activeLesson.detailed_explanation}
+                </p>
+              </div>
+            )}
+
+            {((activeLesson.definitions && activeLesson.definitions.length > 0) ||
+              (activeLesson.formulas && activeLesson.formulas.length > 0)) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {activeLesson.definitions && activeLesson.definitions.length > 0 && (
+                  <div className="p-4 rounded-xl border border-surface-200 dark:border-surface-800">
+                    <h3 className="text-sm font-semibold mb-2">Important Definitions</h3>
+                    <ul className="list-disc pl-5 text-xs space-y-1.5">
+                      {activeLesson.definitions.map((d, i) => (
+                        <li key={i}>{d}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {activeLesson.formulas && activeLesson.formulas.length > 0 && (
+                  <div className="p-4 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-950">
+                    <h3 className="text-sm font-semibold mb-2">Key Formulas</h3>
+                    <ul className="space-y-1.5 text-xs font-mono">
+                      {activeLesson.formulas.map((f, i) => (
+                        <li key={i}>{f}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div>
               <h3 className="text-base font-semibold mb-3">Main Concepts</h3>
               <div className="space-y-3">
@@ -777,6 +933,17 @@ export default function TeachingRoomPage() {
               </div>
             </div>
 
+            {activeLesson.important_points && activeLesson.important_points.length > 0 && (
+              <div className="p-4 rounded-xl bg-primary-50/50 dark:bg-primary-950/30">
+                <h3 className="text-sm font-semibold mb-2">Important Points to Remember</h3>
+                <ul className="list-disc pl-5 text-xs space-y-1">
+                  {activeLesson.important_points.map((pt, i) => (
+                    <li key={i}>{pt}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {activeLesson.knowledge_check_questions.length > 0 && (
               <div>
                 <h3 className="text-base font-semibold mb-3">Knowledge Check</h3>
@@ -830,14 +997,38 @@ export default function TeachingRoomPage() {
           </section>
         )}
 
-        {/* Guided Audio/Video Lesson Studio */}
+        {/* Follow-Up Teaching Chat, Guided Audio/Video Studio & Checkpoints */}
         {activeLessonId && (
           <>
+            <LessonConversationPanel
+              lessonId={activeLessonId}
+              language={language}
+              answerSource={answerSource}
+              hasDocument={Boolean(selectedDoc)}
+              formatError={formatStudentMessage}
+            />
             <MediaTeacherPanel lessonId={activeLessonId} language={language} />
             <InteractiveCheckpoints lessonId={activeLessonId} language={language} />
           </>
         )}
       </div>
     </>
+  );
+}
+
+export default function TeachingRoomPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Header title="Teaching Room" />
+          <div className="py-12">
+            <LoadingSpinner size="lg" label="Loading Teaching Room…" />
+          </div>
+        </>
+      }
+    >
+      <TeachingRoomContent />
+    </Suspense>
   );
 }

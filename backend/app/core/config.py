@@ -6,16 +6,29 @@ from typing import Any
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LOCKED_PRIMARY_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+LOCKED_PRIMARY_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+PREVIOUS_NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"  # Kept for rollback reference only
 DEFAULT_NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
+DEFAULT_JINA_BASE_URL = "https://api.jina.ai/v1"
+DEFAULT_JINA_EMBEDDING_MODEL = "jina-embeddings-v5-text-small"
+DEFAULT_JINA_EMBEDDING_DIM = 1024
+DEFAULT_JINA_RERANKER_MODEL = "jina-reranker-v3.5"
+# Legacy Mistral defaults retained only for backward-compatible unmounted modules
 DEFAULT_MISTRAL_OCR_MODEL = "mistral-ocr-4-1"
 DEFAULT_MISTRAL_EMBEDDING_MODEL = "mistral-embed"
 DEFAULT_MISTRAL_EMBEDDING_DIM = 1024
 DEFAULT_MISTRAL_CHAT_MODEL = "mistral-small-latest"
-DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
-DEFAULT_GEMINI_TTS_MODEL = "gemini-3.8-flash-tts"
-DEFAULT_GEMINI_TTS_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts"
-DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
+DEFAULT_TTS_MODEL = "mithi-v1-edge"
+DEFAULT_TTS_VOICE = "charvi"
+DEFAULT_STT_MODEL = "whisper-small"
+
+
+def _default_model_cache_dir() -> str:
+    win_path = Path(r"D:\EduMentorAI\models")
+    if win_path.parent.exists():
+        return str(win_path)
+    return "/app/models"
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = BACKEND_DIR.parent
@@ -53,14 +66,26 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     RESET_TOKEN_EXPIRE_MINUTES: int = 60
+    ADMIN_EMAILS: str = ""  # Comma-separated emails authorized for internal admin endpoints
 
-    # AI PROVIDERS — PHASE 2 (locked primary brain: Nemotron 3 Ultra 550B A55B)
+    # AI PROVIDERS — PHASE 2 (locked primary brain: Nemotron 3.5 Super VL 120B A12B)
     NVIDIA_API_KEY: str | None = None
     NVIDIA_BASE_URL: str = DEFAULT_NVIDIA_BASE_URL
     NVIDIA_MODEL: str = LOCKED_PRIMARY_MODEL
     NVIDIA_API_MODEL: str = LOCKED_PRIMARY_MODEL  # Backward-compatible alias
 
+    # JINA AI (Active Embeddings & Reranking — CC-BY-NC-4.0 weights; paid API for commercial use)
+    JINA_API_KEY: str | None = None
+    JINA_BASE_URL: str = DEFAULT_JINA_BASE_URL
+    JINA_EMBEDDING_MODEL: str = DEFAULT_JINA_EMBEDDING_MODEL
+    JINA_EMBEDDING_DIM: int = DEFAULT_JINA_EMBEDDING_DIM
+    JINA_RERANKER_MODEL: str = DEFAULT_JINA_RERANKER_MODEL
+    JINA_RERANKER_ENABLED: bool = True
+    JINA_RERANKER_CANDIDATE_LIMIT: int = 12
+
+    # LEGACY MISTRAL FIELDS (unused by active runtime; retained for legacy compatibility)
     MISTRAL_API_KEY: str | None = None
+    MISTRAL_CHAT_API_KEY: str | None = None
     MISTRAL_BASE_URL: str = "https://api.mistral.ai/v1"
     MISTRAL_OCR_MODEL: str = DEFAULT_MISTRAL_OCR_MODEL
     MISTRAL_EMBEDDING_MODEL: str = DEFAULT_MISTRAL_EMBEDDING_MODEL
@@ -72,20 +97,28 @@ class Settings(BaseSettings):
     GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
     GROQ_MODEL: str = DEFAULT_GROQ_MODEL
 
-    # GEMINI TTS (Phase 3 — strict Free Tier protection)
-    GEMINI_API_KEY: str | None = None
-    GEMINI_BASE_URL: str = DEFAULT_GEMINI_BASE_URL
-    GEMINI_MODEL: str = "gemini-1.5-pro"
-    GEMINI_TTS_MODEL: str = DEFAULT_GEMINI_TTS_MODEL
-    GEMINI_TTS_FALLBACK_MODEL: str = DEFAULT_GEMINI_TTS_FALLBACK_MODEL
-    GEMINI_TTS_ENABLED: bool = True
-    GEMINI_TTS_FREE_TIER_ONLY: bool = True
-    GEMINI_TTS_FREE_TIER_CONFIRMED: bool = False  # Owner must confirm AI Studio billing tier
-    GEMINI_TTS_AUTO_PAID_FALLBACK: bool = False
-    GEMINI_TTS_MAX_RPM: int = 5
-    GEMINI_TTS_MAX_RPD: int = 50
-    GEMINI_TTS_MAX_SEGMENT_CHARS: int = 1200
-    GEMINI_TTS_DEFAULT_VOICE: str = "Kore"
+    # LOCAL TTS (Mithi v1 Edge — self-hosted Apache-2.0, zero external APIs)
+    TTS_PROVIDER: str = "local"
+    TTS_MODEL: str = DEFAULT_TTS_MODEL
+    TTS_DEVICE: str = "cpu"
+    TTS_THREADS: int = 4
+    TTS_DEFAULT_VOICE: str = DEFAULT_TTS_VOICE
+    TTS_MAX_SEGMENT_CHARS: int = 400
+
+    # LOCAL STT (Whisper Small INT8 via faster-whisper — zero external APIs)
+    STT_PROVIDER: str = "local"
+    STT_MODEL: str = DEFAULT_STT_MODEL
+    STT_DEVICE: str = "cpu"
+    STT_COMPUTE_TYPE: str = "int8"
+    STT_MAX_AUDIO_SECONDS: int = 120
+    STT_MAX_UPLOAD_MB: int = 15
+
+    # PERSISTENT LOCAL MODEL CACHE (host D:\EduMentorAI\models or container /app/models)
+    MODEL_CACHE_DIR: str = _default_model_cache_dir()
+
+    # LOCAL OCR PROVIDER
+    OCR_PROVIDER: str = "local"
+    OCR_ENGINE: str = "tesseract"
 
     # VIDEO & LOCAL AVATAR (Phase 3 — lightweight 2D renderer + FFmpeg)
     VIDEO_WIDTH: int = 1280
@@ -117,15 +150,38 @@ class Settings(BaseSettings):
     R2_BUCKET_NAME: str | None = None
     R2_ENDPOINT: str | None = None
 
-    # LOCAL AI / VIDEO (Phase 3)
+    # LOCAL AI / OCR / VIDEO
     LOCAL_AI_ENABLED: bool = False
     LOCAL_GPU_ENABLED: bool = False
+    LOCAL_OCR_ENABLED: bool = True
+    TESSERACT_CMD: str | None = None
+    TESSDATA_DIR: str | None = None
+    OCR_LANGUAGES: str = "eng+hin"
+    OCR_MAX_PAGES: int = 30
+    OCR_PAGE_TIMEOUT_SECONDS: int = 30
+    OCR_MIN_CONFIDENCE: float = 40.0
+    OCR_RENDER_DPI: int = 220
     AVATAR_DEVICE: str = "cpu"
     FFMPEG_PATH: str = "ffmpeg"
 
     # LANGUAGE
     DEFAULT_LANGUAGE: str = "en"
     SUPPORTED_LANGUAGES: str = "en,hi,hinglish"
+
+    # EMAIL / SMTP (optional; password reset delivery when configured)
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM: str | None = None
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_SSL: bool = False
+
+    # RATE LIMITING (optional shared Redis URL for multi-worker deployments)
+    REDIS_URL: str | None = None
+
+    # COOKIE AUTH SETTINGS
+    AUTH_COOKIE_SECURE: bool | None = None  # Defaults to True outside development
 
     @field_validator("NVIDIA_MODEL", "NVIDIA_API_MODEL", mode="before")
     @classmethod
@@ -139,14 +195,20 @@ class Settings(BaseSettings):
         "DATABASE_URL_UNPOOLED",
         "JWT_SECRET",
         "NVIDIA_API_KEY",
+        "JINA_API_KEY",
         "MISTRAL_API_KEY",
+        "MISTRAL_CHAT_API_KEY",
         "GROQ_API_KEY",
-        "GEMINI_API_KEY",
         "R2_ACCOUNT_ID",
         "R2_ACCESS_KEY_ID",
         "R2_SECRET_ACCESS_KEY",
         "R2_BUCKET_NAME",
         "R2_ENDPOINT",
+        "SMTP_HOST",
+        "SMTP_USER",
+        "SMTP_PASSWORD",
+        "SMTP_FROM",
+        "REDIS_URL",
         mode="before",
     )
     @classmethod
@@ -201,10 +263,17 @@ class Settings(BaseSettings):
             "auth": self.get_auth_status(),
             "r2": self.get_r2_status(),
             "nvidia": HealthStatus.READY if self.NVIDIA_API_KEY else HealthStatus.NOT_CONFIGURED,
-            "mistral": HealthStatus.READY if self.MISTRAL_API_KEY else HealthStatus.NOT_CONFIGURED,
+            "jina": HealthStatus.READY if self.JINA_API_KEY else HealthStatus.NOT_CONFIGURED,
             "groq": HealthStatus.READY if self.GROQ_API_KEY else HealthStatus.NOT_CONFIGURED,
-            "gemini": HealthStatus.READY if self.GEMINI_API_KEY else HealthStatus.NOT_CONFIGURED,
-            "email": HealthStatus.NOT_CONFIGURED,
+            "tts_local": HealthStatus.READY
+            if (Path(self.MODEL_CACHE_DIR) / "tts" / "mithi-v1-edge" / "run.py").is_file()
+            else HealthStatus.NOT_CONFIGURED,
+            "stt_local": HealthStatus.READY
+            if (Path(self.MODEL_CACHE_DIR) / "stt" / "whisper-small" / "model.bin").is_file()
+            else HealthStatus.NOT_CONFIGURED,
+            "email": HealthStatus.READY
+            if (self.SMTP_HOST and self.SMTP_FROM)
+            else HealthStatus.NOT_CONFIGURED,
         }
         return checks.get(service, HealthStatus.ERROR)
 
@@ -215,9 +284,10 @@ class Settings(BaseSettings):
             "auth",
             "r2",
             "nvidia",
-            "mistral",
+            "jina",
             "groq",
-            "gemini",
+            "tts_local",
+            "stt_local",
             "email",
         ]
         statuses = {s: self.get_service_status(s).value for s in services}
@@ -236,13 +306,17 @@ class Settings(BaseSettings):
             "environment": self.APP_ENV,
             "storage_backend": self.STORAGE_BACKEND,
             "primary_model_locked": self.NVIDIA_MODEL,
-            "mistral_ocr_enabled": self.MISTRAL_OCR_ENABLED,
-            "embedding_model": self.MISTRAL_EMBEDDING_MODEL,
-            "embedding_dim": self.MISTRAL_EMBEDDING_DIM,
-            "gemini_tts_model": self.GEMINI_TTS_MODEL,
-            "gemini_tts_fallback_model": self.GEMINI_TTS_FALLBACK_MODEL,
-            "gemini_tts_free_tier_only": self.GEMINI_TTS_FREE_TIER_ONLY,
-            "gemini_tts_free_tier_confirmed": self.GEMINI_TTS_FREE_TIER_CONFIRMED,
+            "embedding_model": self.JINA_EMBEDDING_MODEL,
+            "embedding_dim": self.JINA_EMBEDDING_DIM,
+            "reranker_model": self.JINA_RERANKER_MODEL,
+            "ocr_provider": self.OCR_PROVIDER,
+            "ocr_engine": self.OCR_ENGINE,
+            "ocr_available": self.LOCAL_OCR_ENABLED,
+            "tts_provider": self.TTS_PROVIDER,
+            "tts_model": self.TTS_MODEL,
+            "stt_provider": self.STT_PROVIDER,
+            "stt_model": self.STT_MODEL,
+            "stt_compute_type": self.STT_COMPUTE_TYPE,
             "services": statuses,
         }
 

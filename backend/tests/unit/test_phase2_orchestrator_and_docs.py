@@ -36,10 +36,10 @@ from app.ai.providers.base_provider import (
     extract_json_object,
 )
 from app.ai.providers.groq_provider import GroqProvider
-from app.ai.providers.mistral_provider import MistralProvider
+from app.ai.providers.jina_provider import JinaProvider, RerankItem, RerankResult
 from app.ai.providers.nvidia_provider import NvidiaProvider
 from app.ai.rag.citation_service import build_citations_and_context
-from app.ai.rag.reranker import rerank_chunks
+from app.ai.rag.reranker import rerank_chunks, rerank_chunks_with_jina
 from app.ai.rag.vector_store import RetrievedChunk, cosine_similarity
 from app.ai.teaching.lesson_planner import StructuredLesson
 from app.core.config import settings
@@ -229,8 +229,8 @@ def test_task_classifier_and_router_locked_architecture():
 
     assert router.route(TaskType.DOCUMENT_QA).primary_provider == "nvidia"
     assert router.route(TaskType.DOCUMENT_QA).needs_rag is True
-    assert router.route(TaskType.DOCUMENT_OCR).primary_provider == "mistral"
-    assert router.route(TaskType.DOCUMENT_EMBEDDING).primary_provider == "mistral"
+    assert router.route(TaskType.DOCUMENT_OCR).primary_provider == "none"
+    assert router.route(TaskType.DOCUMENT_EMBEDDING).primary_provider == "jina"
     assert router.route(TaskType.FAST_CLASSIFICATION).primary_provider == "groq"
     assert router.route(TaskType.QUERY_REWRITE).primary_provider == "groq"
 
@@ -240,21 +240,21 @@ def test_task_classifier_and_router_locked_architecture():
 @pytest.mark.asyncio
 async def test_providers_fail_honestly_when_keys_missing():
     nvidia = NvidiaProvider(api_key="")
-    mistral = MistralProvider(api_key="", ocr_enabled=False)
+    jina = JinaProvider(api_key="")
     groq = GroqProvider(api_key="")
 
-    assert nvidia.model == "nvidia/nemotron-3-ultra-550b-a55b"
-    assert mistral.ocr_model == "mistral-ocr-4-1"
-    assert mistral.embedding_model == "mistral-embed"
-    assert mistral.embedding_dim == 1024
-    assert groq.model == "llama-3.3-70b-versatile"
+    assert nvidia.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert jina.embedding_model == "jina-embeddings-v5-text-small"
+    assert jina.embedding_dim == 1024
+    assert jina.reranker_model == "jina-reranker-v3.5"
+    assert groq.model == "qwen/qwen3.8-27b"
 
     with pytest.raises(ProviderNotConfiguredError, match="NVIDIA_API_KEY"):
         await nvidia.generate("hello")
-    with pytest.raises(ProviderNotConfiguredError, match="MISTRAL_API_KEY"):
-        await mistral.embed_texts(["hello"])
-    with pytest.raises(ProviderNotConfiguredError, match="disabled"):
-        await mistral.ocr_document(b"fake", "application/pdf")
+    with pytest.raises(ProviderNotConfiguredError, match="JINA_API_KEY"):
+        await jina.embed_texts(["hello"])
+    with pytest.raises(ProviderNotConfiguredError, match="JINA_API_KEY"):
+        await jina.rerank("q", ["doc"], top_n=1)
     with pytest.raises(ProviderNotConfiguredError, match="GROQ_API_KEY"):
         await groq.generate("hello")
 
@@ -299,9 +299,10 @@ async def test_execute_with_retry_handles_429_timeout_and_4xx():
 
 
 @pytest.mark.asyncio
-async def test_mistral_embed_validates_1024_dim_and_nvidia_sends_locked_model():
-    mistral = MistralProvider(api_key="fake-test-key", embedding_dim=1024)
+async def test_jina_embed_validates_1024_dim_and_task_mode():
+    jina = JinaProvider(api_key="jina_fake_test_key", embedding_dim=1024)
     mock_resp = MagicMock()
+    mock_resp.status_code = 200
     mock_resp.raise_for_status = MagicMock()
     mock_resp.json.return_value = {
         "data": [{"index": 0, "embedding": [0.1] * 512}],  # wrong dim!
@@ -312,9 +313,44 @@ async def test_mistral_embed_validates_1024_dim_and_nvidia_sends_locked_model():
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
 
-    with patch("app.ai.providers.mistral_provider.httpx.AsyncClient", return_value=mock_client):
+    with patch("app.ai.providers.jina_provider.httpx.AsyncClient", return_value=mock_client):
         with pytest.raises(ValueError, match="dimension mismatch"):
-            await mistral.embed_texts(["test"])
+            await jina.embed_texts(["test"], task="retrieval.passage")
+
+    call_payload = mock_client.post.await_args.kwargs["json"]
+    assert call_payload["model"] == "jina-embeddings-v5-text-small"
+    assert call_payload["task"] == "retrieval.passage"
+    assert call_payload["dimensions"] == 1024
+    assert call_payload["normalized"] is True
+
+
+@pytest.mark.asyncio
+async def test_jina_reranker_preserves_metadata_and_falls_back_gracefully():
+    from uuid import uuid4
+
+    c1 = RetrievedChunk(uuid4(), uuid4(), "Doc A", 1, "Photosynthesis in leaves", "h1", 0.70, {"section": "S1"})
+    c2 = RetrievedChunk(uuid4(), uuid4(), "Doc B", 4, "Force equals mass times acceleration", "h2", 0.65, {"section": "S2"})
+
+    jina = JinaProvider(api_key="jina_fake_test_key", reranker_enabled=True, reranker_candidate_limit=10)
+    jina.rerank = AsyncMock(
+        return_value=RerankResult(
+            items=[RerankItem(index=1, relevance_score=0.91), RerankItem(index=0, relevance_score=0.12)],
+            model="jina-reranker-v3.5",
+            usage=ProviderUsage(input_tokens=40),
+        )
+    )
+    ranked, used = await rerank_chunks_with_jina("formula for force", [c1, c2], top_k=2, jina=jina)
+    assert used is True
+    assert ranked[0].document_title == "Doc B"
+    assert ranked[0].page_number == 4
+    assert ranked[0].metadata["section"] == "S2"
+    assert ranked[0].metadata["rerank_score"] == 0.91
+
+    # Graceful fallback when Jina reranker fails (e.g. HTTP 429)
+    jina.rerank = AsyncMock(side_effect=ProviderRateLimitError("jina", "Rate limited", status_code=429))
+    fallback, used_fb = await rerank_chunks_with_jina("formula for force", [c1, c2], top_k=2, jina=jina)
+    assert used_fb is False
+    assert len(fallback) == 2
 
 
 @pytest.mark.asyncio
@@ -347,7 +383,7 @@ async def test_nvidia_official_payload_and_sanitized_404_no_retry():
     assert call_args.args[0] == "https://integrate.api.nvidia.com/v1/chat/completions"
     assert call_args.kwargs["headers"]["Authorization"] == "Bearer nvapi-TESTSECRETKEY1234567890"
     assert call_args.kwargs["headers"]["Content-Type"] == "application/json"
-    assert call_args.kwargs["json"]["model"] == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert call_args.kwargs["json"]["model"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
     assert call_args.kwargs["json"]["stream"] is False
     assert "response_format" not in call_args.kwargs["json"]
 
@@ -373,8 +409,8 @@ async def test_nvidia_official_payload_and_sanitized_404_no_retry():
 async def test_usage_tracker_blocks_when_budget_exceeded(test_session, monkeypatch):
     tracker = UsageTracker(test_session)
     cost = estimate_cost_usd(
-        "mistral",
-        ProviderUsage(input_tokens=0, output_tokens=0, embedding_tokens=1_000_000, ocr_pages=10),
+        "jina",
+        ProviderUsage(input_tokens=500_000, output_tokens=0, embedding_tokens=1_000_000),
     )
     assert cost > 0
 

@@ -19,11 +19,9 @@ from app.db.models.teaching import AIUsageLog
 # Approximate reference rates (USD per 1M tokens / per OCR page) for budgeting ONLY.
 _ESTIMATED_RATES: dict[str, dict[str, float]] = {
     "nvidia": {"input_per_m": 0.50, "output_per_m": 1.50},
-    "mistral": {
-        "input_per_m": 0.20,
-        "output_per_m": 0.60,
-        "embed_per_m": 0.10,
-        "ocr_per_page": 0.002,
+    "jina": {
+        "input_per_m": 0.02,
+        "embed_per_m": 0.02,
     },
     "groq": {"input_per_m": 0.59, "output_per_m": 0.79},
 }

@@ -1,4 +1,8 @@
-version: '3.8'
+# EduMentorAI — Portable Docker Compose (CPU Baseline)
+# Required host mounts:
+#   - MODEL_CACHE_HOST_DIR (default ./models) -> /app/models
+#   - STORAGE_HOST_DIR     (default ./storage) -> /app/storage
+# Set secrets ONLY in root .env (never baked into images).
 
 services:
   backend:
@@ -7,44 +11,59 @@ services:
       dockerfile: Dockerfile
     container_name: edumentorai-backend
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8002}:8000"
+    env_file:
+      - ./.env
     environment:
-      - APP_ENV=production
-      - DEBUG=false
+      - APP_ENV=${APP_ENV:-production}
+      - DEBUG=${DEBUG:-false}
       - API_HOST=0.0.0.0
       - API_PORT=8000
-      - FRONTEND_URL=http://localhost:3000
-    env_file:
-      - ./backend/.env
+      - FRONTEND_URL=http://localhost:${FRONTEND_PORT:-3000}
+      - STORAGE_BACKEND=local
+      - LOCAL_STORAGE_ROOT=/app/storage
+      - MODEL_CACHE_DIR=/app/models
+      - TTS_PROVIDER=local
+      - TTS_MODEL=mithi-v1-edge
+      - TTS_DEVICE=${TTS_DEVICE:-cpu}
+      - TTS_THREADS=${TTS_THREADS:-4}
+      - TTS_DEFAULT_VOICE=${TTS_DEFAULT_VOICE:-charvi}
+      - STT_PROVIDER=local
+      - STT_MODEL=whisper-small
+      - STT_DEVICE=${STT_DEVICE:-cpu}
+      - STT_COMPUTE_TYPE=${STT_COMPUTE_TYPE:-int8}
+      - OCR_PROVIDER=local
+      - OCR_ENGINE=tesseract
+      - LOCAL_OCR_ENABLED=true
+      - OCR_LANGUAGES=eng+hin
+      - HF_HUB_OFFLINE=1
+      - TRANSFORMERS_OFFLINE=1
     volumes:
-      - ./backend:/app
-      - ./storage:/app/storage
+      - ${MODEL_CACHE_HOST_DIR:-./models}:/app/models:ro
+      - ${STORAGE_HOST_DIR:-./storage}:/app/storage
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 10s
+      start_period: 20s
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${BACKEND_PORT:-8002}
     container_name: edumentorai-frontend
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8000
-    env_file:
-      - ./frontend/.env.local
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/.next
+      - NEXT_PUBLIC_API_URL=http://localhost:${BACKEND_PORT:-8002}
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 networks:
   default:

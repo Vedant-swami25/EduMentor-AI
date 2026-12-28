@@ -68,7 +68,7 @@ def wrap_pcm_to_wav(
     channels: int = 1,
     sample_width: int = 2,
 ) -> bytes:
-    """Wrap raw linear PCM bytes (e.g., Gemini ``audio/L16``) into a standard RIFF WAV."""
+    """Wrap raw linear PCM bytes into a standard RIFF WAV."""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(channels)

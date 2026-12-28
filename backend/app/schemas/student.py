@@ -77,6 +77,11 @@ class StudentProfileCreate(BaseModel):
 
 
 class StudentProfileUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    education_level: EducationLevel | None = None
+    board: BoardType | None = None
+    board_region: str | None = None
+    subjects: list[str] | None = None
     preferred_language: str | None = None
     theme_preference: ThemePreference | None = None
     strong_subjects: list[str] | None = None
@@ -148,7 +153,7 @@ class StudentDashboardResponse(BaseModel):
     strong_count: int = 0
     weak_count: int = 0
     recent_activity: list[ActivityEventResponse] = Field(default_factory=list)
-    recommendations_status: str = "COMING_IN_FUTURE_PHASE"
+    recommendations_status: str = "READY"
     recommendations_message: str = (
-        "Personalized AI learning recommendations will be enabled in Phase 2+."
+        "Personalized study recommendations tailored to your learning progress."
     )

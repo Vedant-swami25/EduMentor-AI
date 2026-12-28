@@ -50,6 +50,7 @@ class MistralProvider(BaseAIProvider):
     def __init__(
         self,
         api_key: str | None = None,
+        chat_api_key: str | None = None,
         base_url: str | None = None,
         chat_model: str | None = None,
         ocr_model: str | None = None,
@@ -60,6 +61,11 @@ class MistralProvider(BaseAIProvider):
         max_retries: int | None = None,
     ) -> None:
         self._api_key = api_key if api_key is not None else settings.MISTRAL_API_KEY
+        self._chat_api_key = (
+            chat_api_key
+            if chat_api_key is not None
+            else (settings.MISTRAL_CHAT_API_KEY or self._api_key)
+        )
         self._base_url = (base_url or settings.MISTRAL_BASE_URL).rstrip("/")
         self._chat_model = chat_model or settings.MISTRAL_CHAT_MODEL
         self._ocr_model = ocr_model or settings.MISTRAL_OCR_MODEL
@@ -93,6 +99,10 @@ class MistralProvider(BaseAIProvider):
     def is_configured(self) -> bool:
         return bool(self._api_key)
 
+    @property
+    def is_chat_configured(self) -> bool:
+        return bool(self._chat_api_key)
+
     def health_status(self) -> dict[str, Any]:
         return {
             "provider": self.name,
@@ -102,7 +112,8 @@ class MistralProvider(BaseAIProvider):
             "embedding_model": self._embedding_model,
             "embedding_dim": self._embedding_dim,
             "configured": self.is_configured,
-            "status": "READY" if self.is_configured else "NOT_CONFIGURED",
+            "chat_configured": self.is_chat_configured,
+            "status": "READY" if (self.is_configured or self.is_chat_configured) else "NOT_CONFIGURED",
         }
 
     async def generate(
@@ -113,10 +124,10 @@ class MistralProvider(BaseAIProvider):
         max_tokens: int = 2048,
         json_mode: bool = False,
     ) -> ProviderResponse:
-        if not self.is_configured:
+        if not self.is_chat_configured:
             raise ProviderNotConfiguredError(
                 self.name,
-                "MISTRAL_API_KEY is not configured. Add it to .env to enable Mistral.",
+                "MISTRAL_CHAT_API_KEY / MISTRAL_API_KEY is not configured. Add it to .env to enable Mistral chat.",
             )
 
         messages: list[dict[str, str]] = []
@@ -129,12 +140,13 @@ class MistralProvider(BaseAIProvider):
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
+            "stream": False,
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
 
         headers = {
-            "Authorization": f"Bearer {self._api_key}",
+            "Authorization": f"Bearer {self._chat_api_key}",
             "Content-Type": "application/json",
         }
 

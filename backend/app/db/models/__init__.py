@@ -48,20 +48,27 @@ from app.db.models.phase5 import (
     RoadmapItem,
 )
 from app.db.models.stored_file import StoredFile
-from app.db.models.teaching import (
-    AIUsageLog,
-    TeachingDocument,
-    TeachingDocumentChunk,
-    TeachingDocumentPage,
-    TeachingDocumentSection,
-    TeachingLesson,
-)
 from app.db.models.student_profile import (
     StudentPreference,
     StudentProfile,
     StudentStrongSubject,
     StudentSubject,
     StudentWeakSubject,
+)
+from app.db.models.teaching import (
+    AIUsageLog,
+    LessonMessage,
+    TeachingDocument,
+    TeachingDocumentChunk,
+    TeachingDocumentPage,
+    TeachingDocumentSection,
+    TeachingLesson,
+)
+from app.db.models.textbook import (
+    Textbook,
+    TextbookChapter,
+    TextbookSource,
+    TextbookSyncLog,
 )
 from app.db.models.user import PasswordResetToken, RefreshToken, User
 
@@ -473,6 +480,7 @@ __all__ = [
     "TeachingDocumentSection",
     "TeachingDocumentChunk",
     "TeachingLesson",
+    "LessonMessage",
     "AIUsageLog",
     "AvatarConfiguration",
     "AudioAsset",
@@ -494,4 +502,8 @@ __all__ = [
     "ConceptRelationship",
     "LearningRoadmap",
     "RoadmapItem",
+    "TextbookSource",
+    "Textbook",
+    "TextbookChapter",
+    "TextbookSyncLog",
 ]

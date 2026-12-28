@@ -9,12 +9,37 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.documents.document_chunker import chunk_document
 from app.ai.documents.document_classifier import DocumentClassifier
-from app.ai.documents.document_parser import ExtractedPage, parse_document_locally
-from app.ai.documents.document_structure import detect_document_structure
+from app.ai.documents.document_parser import (
+    ExtractedPage,
+    is_garbled_font_text,
+    parse_document_locally,
+)
+from app.ai.documents.document_structure import (
+    detect_document_structure,
+    summarize_structure,
+)
+from app.ai.documents.local_ocr import (
+    is_local_ocr_available,
+    ocr_image_bytes,
+    render_pdf_page_to_png,
+)
+from app.ai.documents.local_ocr import (
+    is_local_ocr_available,
+    ocr_image_bytes,
+    render_pdf_page_to_png,
+)
+from app.core.config import settings
 from app.ai.orchestrator.provider_registry import ProviderRegistry
 from app.ai.orchestrator.usage_tracker import UsageTracker
-from app.ai.providers.base_provider import ProviderNotConfiguredError, UsageBudgetExceededError
+from app.ai.providers.base_provider import (
+    ProviderError,
+    ProviderNotConfiguredError,
+    ProviderRateLimitError,
+    ProviderTimeoutError,
+    UsageBudgetExceededError,
+)
 from app.ai.rag.embedding_service import EmbeddingService
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.db.models.stored_file import StoredFile
 from app.db.models.teaching import (
@@ -33,12 +58,12 @@ class DocumentProcessor:
     """Runs the 6-stage honest document pipeline:
 
     1. Read binary from Phase 1 ``StorageService`` (``D:\\EduMentorAI``).
-    2. Local text/table extraction FIRST.
-    3. Scanned-page classification -> invoke Mistral OCR 4.1 ONLY if enabled,
-       configured, and within usage budget. Otherwise set status ``ocr_required``.
+    2. Local text/table extraction FIRST (PDF, DOCX, PPTX, TXT).
+    3. Scanned-page classification -> stop honestly at ``ocr_required`` when no OCR
+       engine is configured (Jina Embeddings/Reranker do not provide OCR).
     4. Normalize & save extracted text artifact to ``D:\\EduMentorAI\\processing\\extracted_text``.
     5. Structure detection (chapters, sections, topics, definitions, examples, formulas).
-    6. Semantic/structural chunking + deduplication + 1024-dim ``mistral-embed`` vectors.
+    6. Semantic/structural chunking + deduplication + 1024-dim ``jina-embeddings-v5-text-small`` vectors.
     """
 
     def __init__(
@@ -53,7 +78,7 @@ class DocumentProcessor:
         self.registry = registry or ProviderRegistry()
         self.usage_tracker = UsageTracker(session)
         self.embedding_service = embedding_service or EmbeddingService(
-            mistral=self.registry.mistral, usage_tracker=self.usage_tracker
+            jina=self.registry.jina, usage_tracker=self.usage_tracker
         )
         self.classifier = DocumentClassifier()
         self.events = LearningEventRepository(session)
@@ -92,13 +117,47 @@ class DocumentProcessor:
             )
             document.page_count = len(pages)
 
+            # Flag PDFs whose embedded fonts lack ToUnicode mappings (garbled dingbats/CID glyphs)
+            garbled_pages = [
+                p.page_number
+                for p in pages
+                if p.extraction_method == "pymupdf" and is_garbled_font_text(p.text)
+            ]
+            if garbled_pages and len(garbled_pages) >= max(1, len(pages) // 2):
+                document.ocr_required = True
+                ocr_ok, ocr_note = await self._attempt_ocr(
+                    document, stored_file, raw_bytes, pages, garbled_pages
+                )
+                if not ocr_ok:
+                    note = (
+                        "This PDF uses non-standard embedded font encoding so its text could not "
+                        "be read accurately without OCR. "
+                        + (ocr_note or "Please upload a text-selectable PDF or DOCX copy.")
+                    )
+                    document.status = "ocr_required"
+                    document.error_message = note
+                    await self.file_service.repo.update_status(
+                        stored_file, processing_status="ocr_required"
+                    )
+                    await self.session.flush()
+                    await self.events.record(
+                        document.user_id,
+                        "document_ocr_required",
+                        {"document_id": str(document.id), "reason": "garbled_font_encoding"},
+                    )
+                    return document
+
             # 3. Classify scanned vs text pages
             classification = self.classifier.classify(pages)
             document.ocr_required = classification.ocr_required
 
             if classification.ocr_required:
                 ocr_ok, ocr_note = await self._attempt_ocr(
-                    document, stored_file, raw_bytes, pages, len(classification.pages_needing_ocr)
+                    document,
+                    stored_file,
+                    raw_bytes,
+                    pages,
+                    classification.pages_needing_ocr,
                 )
                 if not ocr_ok:
                     # Save partial local pages honestly & stop at ocr_required
@@ -131,6 +190,9 @@ class DocumentProcessor:
                             "text": p.text,
                             "tables": p.tables,
                             "figure_refs": p.figure_refs,
+                            "ocr_confidence": p.ocr_confidence,
+                            "ocr_warnings": p.ocr_warnings,
+                            "visual_note": p.visual_note,
                         }
                         for p in pages
                     ],
@@ -165,17 +227,26 @@ class DocumentProcessor:
                 section_rows.append(sec_row)
             await self.session.flush()
 
-            document.structure_json = {
-                "chapters": [s.title for s in detected_sections if s.section_type == "chapter"],
-                "sections_count": len(detected_sections),
-                "has_uncertain_structure": any(s.uncertain for s in detected_sections),
-            }
+            struct_summary = summarize_structure(detected_sections, pages)
+            ocr_confs = [p.ocr_confidence for p in pages if p.ocr_confidence is not None]
+            ocr_warns = [w for p in pages for w in p.ocr_warnings]
+            visual_notes = [p.visual_note for p in pages if p.visual_note]
+            if document.ocr_used or ocr_confs:
+                struct_summary["ocr_used"] = document.ocr_used
+                struct_summary["ocr_mean_confidence"] = (
+                    round(sum(ocr_confs) / len(ocr_confs), 1) if ocr_confs else None
+                )
+                struct_summary["ocr_pages_count"] = len(ocr_confs)
+                struct_summary["ocr_warnings"] = list(dict.fromkeys(ocr_warns))[:10]
+            if visual_notes:
+                struct_summary["visual_note"] = visual_notes[0]
+            document.structure_json = struct_summary
 
             # 6. Semantic/structural chunking
             chunk_payloads = chunk_document(pages, detected_sections)
             section_id_by_title = {row.title: row.id for row in section_rows}
 
-            # 7. Embeddings via Mistral mistral-embed (1024-dim) if configured
+            # 7. Embeddings via Jina jina-embeddings-v5-text-small (1024-dim) if configured
             document.status = "embedding"
             await self.session.flush()
 
@@ -184,22 +255,55 @@ class DocumentProcessor:
             embed_warning: str | None = None
 
             if chunk_payloads:
-                if self.registry.mistral.is_configured:
+                if self.registry.jina.is_configured:
                     try:
                         emb_result = await self.embedding_service.embed_texts(
                             [c.content for c in chunk_payloads],
                             user_id=document.user_id,
                             task_type="document_embedding",
+                            jina_task="retrieval.passage",
                         )
                         embeddings = list(emb_result.embeddings)
                         embed_model = emb_result.model
-                    except (ProviderNotConfiguredError, UsageBudgetExceededError) as exc:
-                        embed_warning = str(exc)
+                    except (
+                        ProviderNotConfiguredError,
+                        UsageBudgetExceededError,
+                        ProviderRateLimitError,
+                        ProviderTimeoutError,
+                        ProviderError,
+                    ) as exc:
+                        # Preserve extracted pages/sections/chunks even if embedding fails
+                        error_category = (
+                            "embedding_rate_limited"
+                            if isinstance(exc, ProviderRateLimitError)
+                            else "embedding_timeout"
+                            if isinstance(exc, ProviderTimeoutError)
+                            else "embedding_budget_exceeded"
+                            if isinstance(exc, UsageBudgetExceededError)
+                            else "embedding_unavailable"
+                        )
+                        logger.warning(
+                            "document_embedding_skipped",
+                            document_id=str(document.id),
+                            provider="jina",
+                            error_category=error_category,
+                            status_code=getattr(exc, "status_code", None),
+                            internal_detail=getattr(exc, "internal_detail", None),
+                        )
+                        embed_warning = (
+                            "Document text was extracted, but indexing is temporarily rate-limited. "
+                            "You can retry indexing later."
+                            if isinstance(exc, ProviderRateLimitError)
+                            else "Document text was extracted, but indexing could not finish right now. "
+                            "Please retry later."
+                        )
                 else:
                     embed_warning = (
-                        "Chunks extracted successfully, but MISTRAL_API_KEY is not configured "
+                        "Chunks extracted successfully, but JINA_API_KEY is not configured "
                         "so 1024-dim vector embeddings were skipped."
                     )
+            else:
+                embed_warning = "No extractable text was found in this document."
 
             for cp, vec in zip(chunk_payloads, embeddings, strict=False):
                 self.session.add(
@@ -219,7 +323,22 @@ class DocumentProcessor:
                 )
 
             document.status = "ready"
-            document.error_message = embed_warning
+            quality_note: str | None = None
+            if document.ocr_used:
+                ocr_confs_final = [p.ocr_confidence for p in pages if p.ocr_confidence is not None]
+                if ocr_confs_final and (sum(ocr_confs_final) / len(ocr_confs_final)) < settings.OCR_MIN_CONFIDENCE:
+                    quality_note = (
+                        f"Text was extracted with low scan quality "
+                        f"({round(sum(ocr_confs_final) / len(ocr_confs_final), 1)}% confidence). "
+                        "Consider uploading a clearer photo for best lesson accuracy."
+                    )
+                elif any(p.visual_note for p in pages):
+                    quality_note = (
+                        "Text extracted locally. Diagrams and charts are preserved as images "
+                        "but are not yet visually interpreted."
+                    )
+            combined_warnings = [w for w in (embed_warning, quality_note) if w]
+            document.error_message = " ".join(combined_warnings) if combined_warnings else None
             await self.file_service.repo.update_status(stored_file, processing_status="completed")
             await self.session.flush()
 
@@ -240,16 +359,30 @@ class DocumentProcessor:
             return document
 
         except Exception as exc:
-            logger.error("document_processing_failed", document_id=str(document.id), error=str(exc))
-            document.status = "failed"
-            document.error_message = str(exc)
-            await self.file_service.repo.update_status(stored_file, processing_status="failed")
-            await self.session.flush()
-            await self.events.record(
-                document.user_id,
-                "document_failed",
-                {"document_id": str(document.id), "error": str(exc)[:300]},
+            logger.error(
+                "document_processing_failed",
+                document_id=str(document.id),
+                error_category=type(exc).__name__,
+                error=str(exc)[:500],
             )
+            # If the DB transaction was invalidated (e.g., encoding/constraint error),
+            # roll back cleanly before recording the failed status safely.
+            try:
+                document.status = "failed"
+                document.error_message = (
+                    "This document could not be processed due to an unreadable file or encoding issue. "
+                    "Please try a standard PDF, DOCX, PPTX, or TXT file."
+                )
+                await self.file_service.repo.update_status(stored_file, processing_status="failed")
+                await self.session.flush()
+                await self.events.record(
+                    document.user_id,
+                    "document_failed",
+                    {"document_id": str(document.id), "error_type": type(exc).__name__},
+                )
+            except Exception:
+                await self.session.rollback()
+                raise
             return document
 
     async def _attempt_ocr(
@@ -258,47 +391,69 @@ class DocumentProcessor:
         stored_file: StoredFile,
         raw_bytes: bytes,
         pages: list[ExtractedPage],
-        scanned_page_count: int,
+        page_numbers: list[int],
     ) -> tuple[bool, str | None]:
-        """Invoke Mistral OCR 4.1 strictly when enabled, configured, and within budget."""
-        mistral = self.registry.mistral
-        if not mistral.ocr_enabled:
+        """Run local-first OCR (PyMuPDF + OpenCV + Tesseract) ONLY on scanned/image pages.
+
+        Never calls paid APIs, external SaaS, NVIDIA, or Gemini.
+        """
+        if not is_local_ocr_available():
             return (
                 False,
-                "Scanned/image content detected. Mistral OCR 4.1 is disabled (MISTRAL_OCR_ENABLED=false).",
+                "Scanned/image content detected. No OCR service is currently enabled. "
+                "Please upload a text-selectable PDF, DOCX, PPTX, or TXT file.",
             )
-        if not mistral.is_configured:
+
+        if len(page_numbers) > settings.OCR_MAX_PAGES:
             return (
                 False,
-                "Scanned/image content detected. MISTRAL_API_KEY is not configured for OCR 4.1.",
+                f"This document has {len(page_numbers)} scanned pages, exceeding the "
+                f"local OCR limit ({settings.OCR_MAX_PAGES} pages per document). "
+                "Please split it into smaller PDFs and upload separately.",
             )
 
-        try:
-            await self.usage_tracker.check_budget(ocr_pages_requested=scanned_page_count)
-        except UsageBudgetExceededError as exc:
-            return False, str(exc)
+        is_image = (stored_file.mime_type or "").startswith("image/")
+        pages_by_num = {p.page_number: p for p in pages}
+        extracted_any = False
+        warnings: list[str] = []
 
-        ocr_result = await mistral.ocr_document(raw_bytes, stored_file.mime_type)
-        await self.usage_tracker.record(
-            provider="mistral",
-            model=ocr_result.model,
-            task_type="document_ocr",
-            usage=ocr_result.usage,
-            user_id=document.user_id,
-        )
-
-        pages.clear()
-        for op in ocr_result.pages:
-            pages.append(
-                ExtractedPage(
-                    page_number=op.page_number,
-                    text=op.markdown,
-                    extraction_method=f"mistral:{ocr_result.model}",
-                    tables=op.tables,
-                    figure_refs=op.figure_refs,
+        for pnum in page_numbers:
+            target_page = pages_by_num.get(pnum)
+            if target_page is None:
+                continue
+            try:
+                img_bytes = raw_bytes if is_image else render_pdf_page_to_png(raw_bytes, pnum)
+                ocr_out = ocr_image_bytes(img_bytes)
+            except ValueError as exc:
+                warnings.append(f"Page {pnum}: {exc}")
+                continue
+            except Exception as exc:
+                logger.warning(
+                    "local_ocr_page_error",
+                    document_id=str(document.id),
+                    page_number=pnum,
+                    error=type(exc).__name__,
                 )
+                warnings.append(f"Page {pnum}: OCR processing error ({type(exc).__name__}).")
+                continue
+
+            target_page.ocr_confidence = ocr_out.confidence
+            target_page.ocr_warnings = list(ocr_out.warnings)
+            if ocr_out.text.strip():
+                target_page.text = ocr_out.text.strip()
+                target_page.extraction_method = f"tesseract:{ocr_out.languages_used}"
+                extracted_any = True
+            else:
+                warnings.extend(f"Page {pnum}: {w}" for w in ocr_out.warnings)
+
+        if not extracted_any:
+            reason = (
+                warnings[0]
+                if warnings
+                else "No readable text could be extracted from this scanned document or image."
             )
-        document.page_count = len(pages)
+            return False, reason
+
         document.ocr_used = True
         return True, None
 

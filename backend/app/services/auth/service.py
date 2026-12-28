@@ -28,6 +28,7 @@ from app.schemas.auth import (
     ResetPasswordRequest,
     TokenResponse,
 )
+from app.services.auth.email import is_email_configured, send_password_reset_email
 
 logger = get_logger("auth")
 
@@ -164,6 +165,11 @@ class AuthService:
             expires_at=expires_at,
         )
 
+        sent = False
+        if is_email_configured():
+            sent = await send_password_reset_email(user.email, raw_token)
+            delivery_mode = "email_sent" if sent else "email_failed"
+
         # Log event without ever logging the raw token in structured logs
         logger.info("password_reset_token_created", user_id=str(user.id), mode=delivery_mode)
         await self.event_repo.record(
@@ -173,9 +179,13 @@ class AuthService:
         )
 
         return ForgotPasswordResponse(
-            message=base_message,
+            message=(
+                "If an account exists for that email, we've sent password reset instructions."
+                if sent
+                else base_message
+            ),
             delivery_mode=delivery_mode,
-            reset_token=raw_token if settings.is_development else None,
+            reset_token=(raw_token if (settings.is_development and not sent) else None),
         )
 
     async def reset_password(self, data: ResetPasswordRequest) -> bool:
@@ -208,6 +218,29 @@ class AuthService:
             payload={},
         )
         return True
+
+    async def change_password(
+        self, user: User, current_password: str, new_password: str
+    ) -> None:
+        if not verify_password(current_password, user.password_hash):
+            raise ValueError("Current password is incorrect.")
+        if current_password == new_password:
+            raise ValueError("New password must be different from your current password.")
+        user.password_hash = hash_password(new_password)
+        await self.user_repo.update(user)
+        await self.token_repo.revoke_all_user_refresh_tokens(user.id)
+        await self.event_repo.record(
+            user_id=user.id,
+            event_type="password_changed",
+            payload={},
+        )
+
+    async def delete_account(self, user: User, password: str) -> None:
+        if not verify_password(password, user.password_hash):
+            raise ValueError("Password is incorrect.")
+        await self.token_repo.revoke_all_user_refresh_tokens(user.id)
+        await self.session.delete(user)
+        await self.session.flush()
 
     async def _issue_tokens(self, user_id: UUID) -> TokenResponse:
         access_token = create_access_token(subject=str(user_id))

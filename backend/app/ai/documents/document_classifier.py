@@ -39,7 +39,7 @@ class DocumentClassifier:
                     PageClassification(page.page_number, True, "Image file requires OCR.")
                 )
                 ocr_pages.append(page.page_number)
-            elif char_count < self.min_chars_per_page:
+            elif page.extraction_method == "pymupdf" and char_count < self.min_chars_per_page:
                 results.append(
                     PageClassification(
                         page.page_number,
@@ -50,7 +50,13 @@ class DocumentClassifier:
                 ocr_pages.append(page.page_number)
             else:
                 results.append(
-                    PageClassification(page.page_number, False, "Sufficient local text extracted.")
+                    PageClassification(
+                        page.page_number,
+                        False,
+                        "Sufficient local text extracted."
+                        if char_count >= self.min_chars_per_page
+                        else "Native text document; OCR not applicable.",
+                    )
                 )
 
         return DocumentClassification(

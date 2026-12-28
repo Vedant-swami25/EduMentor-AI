@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.providers.base_provider import ProviderResponse, ProviderUsage
 from app.ai.providers.groq_provider import GroqProvider
-from app.ai.providers.mistral_provider import EmbeddingResult, MistralProvider
+from app.ai.providers.jina_provider import EmbeddingResult, JinaProvider
 from app.ai.providers.nvidia_provider import NvidiaProvider
 from app.core.config import settings
 from app.db.models import LearningEvent
@@ -99,8 +99,8 @@ async def test_phase2_document_pipeline_rag_and_isolation(
     assert settings.MISTRAL_OCR_ENABLED is False
     adapter = LocalStorageAdapter(root_path=settings.LOCAL_STORAGE_ROOT)
 
-    # Mock Mistral embeddings (1024-dim) and Nemotron completions (zero paid calls)
-    async def fake_embed_texts(self, texts: list[str], batch_size: int = 32):
+    # Mock Jina embeddings (1024-dim) and Nemotron completions (zero paid calls)
+    async def fake_embed_texts(self, texts: list[str], *, task: str = "retrieval.passage", batch_size: int = 32):
         vecs = []
         for t in texts:
             low = t.lower()
@@ -112,8 +112,9 @@ async def test_phase2_document_pipeline_rag_and_isolation(
                 vecs.append(_unit_vec(2))
         return EmbeddingResult(
             embeddings=vecs,
-            model="mistral-embed",
+            model="jina-embeddings-v5-text-small",
             dimension=DIM,
+            task=task,
             usage=ProviderUsage(embedding_tokens=len(texts) * 20),
         )
 
@@ -128,15 +129,16 @@ async def test_phase2_document_pipeline_rag_and_isolation(
         text = _sample_lesson_json("Personalized Lesson") if json_mode else "Grounded answer referencing [Source 1]."
         return ProviderResponse(
             text=text,
-            model="nvidia/nemotron-3-ultra-550b-a55b",
+            model="nvidia/nemotron-3.5-super-vl-120b-a12b",
             provider="nvidia",
             usage=ProviderUsage(input_tokens=150, output_tokens=200),
         )
 
     monkeypatch.setattr(NvidiaProvider, "is_configured", property(lambda _self: True))
     monkeypatch.setattr(NvidiaProvider, "generate", fake_nvidia_generate)
-    monkeypatch.setattr(MistralProvider, "is_configured", property(lambda _self: True))
-    monkeypatch.setattr(MistralProvider, "embed_texts", fake_embed_texts)
+    monkeypatch.setattr(JinaProvider, "is_configured", property(lambda _self: True))
+    monkeypatch.setattr(JinaProvider, "embed_texts", fake_embed_texts)
+    monkeypatch.setattr(JinaProvider, "reranker_enabled", property(lambda _self: False))
     monkeypatch.setattr(GroqProvider, "is_configured", property(lambda _self: False))
 
     token_a = await _signup_and_onboard(client, "phase2_a@example.com")
@@ -232,7 +234,10 @@ async def test_phase2_document_pipeline_rag_and_isolation(
         assert scan_doc["status"] == "ocr_required"
         assert scan_doc["ocr_required"] is True
         assert scan_doc["ocr_used"] is False
-        assert "MISTRAL_OCR_ENABLED=false" in (scan_doc["error_message"] or "")
+        assert any(
+            k in (scan_doc["error_message"] or "").lower()
+            for k in ("blank", "no readable text", "no ocr service")
+        )
 
         # 7. Cross-student isolation: Student B cannot inspect or delete Student A's doc
         b_get = await client.get(f"/api/v1/teaching/documents/{doc_a_id}", headers=hdr_b)
@@ -257,7 +262,7 @@ async def test_phase2_document_pipeline_rag_and_isolation(
         assert hit_body["grounded"] is True
         assert len(hit_body["data"]["sources"]) == 1
         assert hit_body["data"]["sources"][0]["page_number"] == 1
-        assert "nvidia:nvidia/nemotron-3-ultra-550b-a55b" in hit_body["providers_used"]
+        assert "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b" in hit_body["providers_used"]
 
         # 9. Student B querying document_only sees zero chunks from Student A!
         qa_b = await client.post(
@@ -309,7 +314,7 @@ async def test_phase2_document_pipeline_rag_and_isolation(
         # 11. Provider status & usage summary endpoints
         pstat = await client.get("/api/v1/teaching/providers/status", headers=hdr_a)
         assert pstat.status_code == 200
-        assert pstat.json()["primary_brain"] == "nvidia/nemotron-3-ultra-550b-a55b"
+        assert pstat.json()["primary_brain"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
         assert pstat.json()["providers"]["groq"]["status"] == "NOT_CONFIGURED"
 
         usage = await client.get("/api/v1/teaching/usage/summary", headers=hdr_a)

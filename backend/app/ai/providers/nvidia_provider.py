@@ -1,6 +1,7 @@
-"""NVIDIA Nemotron 3 Ultra 550B A55B provider — LOCKED PRIMARY REASONING BRAIN."""
+"""NVIDIA Nemotron 3.5 Super VL 120B A12B provider — LOCKED PRIMARY REASONING BRAIN."""
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import httpx
@@ -13,10 +14,13 @@ from app.ai.providers.base_provider import (
     execute_with_retry,
 )
 from app.core.config import LOCKED_PRIMARY_MODEL, settings
+from app.core.logging import get_logger
+
+logger = get_logger("nvidia_provider")
 
 
 class NvidiaProvider(BaseAIProvider):
-    """Calls NVIDIA Integrate API using locked ``nvidia/nemotron-3-ultra-550b-a55b``."""
+    """Calls NVIDIA Integrate API using locked ``nvidia/nemotron-3.5-super-vl-120b-a12b``."""
 
     name = "nvidia"
 
@@ -49,6 +53,7 @@ class NvidiaProvider(BaseAIProvider):
         temperature: float = 0.4,
         max_tokens: int = 3072,
         json_mode: bool = False,
+        enable_thinking: bool = False,
     ) -> ProviderResponse:
         if not self.is_configured:
             raise ProviderNotConfiguredError(
@@ -68,6 +73,9 @@ class NvidiaProvider(BaseAIProvider):
             "max_tokens": max_tokens,
             "stream": False,
         }
+        if not enable_thinking:
+            # Prevent reasoning tokens from starving structured JSON or student replies
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
 
@@ -77,15 +85,40 @@ class NvidiaProvider(BaseAIProvider):
         }
 
         async def _call() -> ProviderResponse:
+            started = time.perf_counter()
+            logger.info(
+                "provider_request_started",
+                provider=self.name,
+                model=self._model,
+                endpoint=f"{self._base_url}/chat/completions",
+                json_mode=json_mode,
+                stream=False,
+                timeout_s=self._timeout,
+                max_tokens=max_tokens,
+            )
             async with httpx.AsyncClient(timeout=self._timeout) as client:
                 res = await client.post(
                     f"{self._base_url}/chat/completions",
                     headers=headers,
                     json=payload,
                 )
+                latency_ms = round((time.perf_counter() - started) * 1000, 2)
+                logger.info(
+                    "provider_response_received",
+                    provider=self.name,
+                    model=self._model,
+                    status_code=res.status_code,
+                    latency_ms=latency_ms,
+                )
                 res.raise_for_status()
                 data = res.json()
-                text = data["choices"][0]["message"]["content"] or ""
+                choices = data.get("choices")
+                if not isinstance(choices, list) or not choices:
+                    raise ValueError("Provider response missing non-empty 'choices' array.")
+                message = choices[0].get("message") if isinstance(choices[0], dict) else None
+                text = (message.get("content") if isinstance(message, dict) else None) or ""
+                if not isinstance(text, str):
+                    raise ValueError("Provider response message content is not a string.")
                 usage_raw = data.get("usage") or {}
                 return ProviderResponse(
                     text=text,

@@ -173,8 +173,77 @@ def sanitize_filename(filename: str) -> str:
     return cleaned[:200]
 
 
-def validate_upload_file(filename: str, content_type: str | None) -> tuple[str, str, UploadRule]:
-    """Validate extension, executable blocklist, and MIME type.
+_CANONICAL_MIME_BY_EXT: dict[str, str] = {
+    ".pdf": "application/pdf",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".txt": "text/plain",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+}
+
+_GENERIC_BROWSER_MIMES: frozenset[str] = frozenset(
+    {"", "application/octet-stream", "binary/octet-stream"}
+)
+
+_EXECUTABLE_SIGNATURES: tuple[bytes, ...] = (
+    b"MZ",            # Windows PE / EXE / DLL
+    b"\x7fELF",       # Linux ELF binary
+    b"\xca\xfe\xba\xbe",  # Mach-O / Java class
+    b"\xfe\xed\xfa\xce",  # Mach-O 32-bit
+    b"\xfe\xed\xfa\xcf",  # Mach-O 64-bit
+    b"#!",            # Shell / script shebang
+)
+
+
+def validate_file_signature(ext: str, content: bytes) -> None:
+    """Block executable content and verify basic magic bytes for supported types."""
+    head = content[:16]
+    for sig in _EXECUTABLE_SIGNATURES:
+        if head.startswith(sig):
+            raise ValueError("Executable or script file content is not allowed.")
+
+    if ext == ".pdf" and not content[:1024].lstrip().startswith(b"%PDF-"):
+        raise ValueError("Uploaded file does not have a valid PDF header.")
+    if ext in {".docx", ".pptx"} and not head.startswith(b"PK\x03\x04"):
+        raise ValueError(f"Uploaded file is not a valid '{ext}' archive.")
+    if ext in {".doc", ".ppt"} and not head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        raise ValueError(f"Uploaded file is not a valid '{ext}' document.")
+    if ext == ".png" and not head.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("Uploaded file is not a valid PNG image.")
+    if ext in {".jpg", ".jpeg"} and not head.startswith(b"\xff\xd8\xff"):
+        raise ValueError("Uploaded file is not a valid JPEG image.")
+    if ext == ".webp" and not (head.startswith(b"RIFF") and head[8:12] == b"WEBP"):
+        raise ValueError("Uploaded file is not a valid WEBP image.")
+    if ext == ".txt" and b"\x00" in content[:4096]:
+        raise ValueError("Uploaded text file appears to contain binary data.")
+
+
+def canonical_mime_for_extension(ext: str, supplied_mime: str | None) -> str:
+    """Return a clean canonical MIME type, falling back to extension mapping."""
+    normalized = (supplied_mime or "").split(";", 1)[0].strip().lower()
+    if normalized in _GENERIC_BROWSER_MIMES:
+        return _CANONICAL_MIME_BY_EXT.get(ext, "application/octet-stream")
+    return normalized
+
+
+def validate_upload_file(
+    filename: str,
+    content_type: str | None,
+    content: bytes | None = None,
+) -> tuple[str, str, UploadRule]:
+    """Validate extension, executable blocklist, MIME type, and optional magic bytes.
+
+    Windows browsers frequently send ``application/octet-stream`` or an empty
+    MIME type for Office/text files; when ``content`` is supplied we accept
+    generic MIME values only if the file's magic-byte signature matches ``ext``.
 
     Returns ``(sanitized_original_name, normalized_ext, UploadRule)``.
     Raises ``ValueError`` with a clear user-safe message on violation.
@@ -193,8 +262,14 @@ def validate_upload_file(filename: str, content_type: str | None) -> tuple[str, 
         allowed = ", ".join(sorted(ALLOWED_UPLOAD_RULES.keys()))
         raise ValueError(f"Unsupported file extension '{ext}'. Allowed: {allowed}")
 
+    if content is not None:
+        validate_file_signature(ext, content)
+
     normalized_mime = (content_type or "").split(";", 1)[0].strip().lower()
     if normalized_mime not in rule.allowed_mimes:
+        if content is not None and normalized_mime in _GENERIC_BROWSER_MIMES:
+            # Signature check above already proved content matches ``ext``.
+            return sanitized, ext, rule
         raise ValueError(
             f"MIME type '{normalized_mime or 'unknown'}' does not match file extension '{ext}'."
         )

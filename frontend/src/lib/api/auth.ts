@@ -72,3 +72,24 @@ export async function resetPassword(data: {
     { noAuth: true }
   );
 }
+
+export async function changePassword(data: {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+}): Promise<{ success: boolean; message: string }> {
+  return apiClient.post<{ success: boolean; message: string }>(
+    "/api/v1/auth/change-password",
+    data
+  );
+}
+
+export async function exportAccountData(): Promise<Record<string, unknown>> {
+  return apiClient.get<Record<string, unknown>>("/api/v1/auth/export");
+}
+
+export async function deleteAccount(password: string): Promise<{ success: boolean; message: string }> {
+  return apiClient.delete<{ success: boolean; message: string }>("/api/v1/auth/account", {
+    password,
+  });
+}

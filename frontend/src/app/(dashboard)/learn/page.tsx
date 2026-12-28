@@ -6,8 +6,10 @@
    Uses student profile defaults + centralized curriculum API.
    ============================================ */
 
-import { useState, useEffect, useCallback } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import Header from "@/components/dashboard/Header";
+import TextbookLibrary from "@/components/learn/TextbookLibrary";
 import LoadingSpinner from "@/components/ui/LoadingSpinner";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -25,7 +27,12 @@ import type {
 
 type NavLevel = "board" | "class" | "state" | "subject" | "chapter" | "topic" | "concept";
 
-export default function LearnPage() {
+function LearnPageContent() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get("q") || "";
+  const [activeTab, setActiveTab] = useState<"curriculum" | "textbooks">(
+    initialQuery ? "textbooks" : "curriculum"
+  );
   const [level, setLevel] = useState<NavLevel>("board");
   const [boards, setBoards] = useState<CurriculumBoard[]>([]);
   const [states, setStates] = useState<StateBoard[]>([]);
@@ -299,6 +306,42 @@ export default function LearnPage() {
     <>
       <Header title="Learn" />
       <div className="px-4 md:px-6 py-6 md:py-8 max-w-6xl mx-auto animate-fade-in space-y-6">
+        {/* Section Tabs: Existing Curriculum Explorer + Centralized Textbook Library */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-surface-200 dark:border-surface-800 pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab("curriculum")}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
+              activeTab === "curriculum"
+                ? "bg-primary-600 text-white"
+                : "text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800"
+            }`}
+          >
+            Curriculum Explorer
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("textbooks")}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
+              activeTab === "textbooks"
+                ? "bg-primary-600 text-white"
+                : "text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800"
+            }`}
+          >
+            Textbook Library
+          </button>
+        </div>
+
+        {activeTab === "textbooks" ? (
+          <TextbookLibrary
+            key={initialQuery || "default"}
+            defaultBoard={selectedBoard?.code || null}
+            defaultState={selectedState?.code || null}
+            defaultClass={selectedClass}
+            initialQuery={initialQuery}
+          />
+        ) : (
+        <>
         {/* Sample curriculum honesty banner */}
         <div className="rounded-xl px-4 py-2.5 bg-primary-50 dark:bg-primary-950/60 border border-primary-200 dark:border-primary-800 text-xs text-primary-800 dark:text-primary-200 flex items-center justify-between gap-3">
           <span>
@@ -579,7 +622,17 @@ export default function LearnPage() {
             )}
           </>
         )}
+        </>
+        )}
       </div>
     </>
+  );
+}
+
+export default function LearnPage() {
+  return (
+    <Suspense fallback={<LoadingSpinner size="md" label="Loading curriculum…" className="py-16" />}>
+      <LearnPageContent />
+    </Suspense>
   );
 }

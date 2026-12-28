@@ -69,7 +69,7 @@ async def test_phase4_full_adaptive_loop_security_and_assessments(
     async def fake_nvidia_generate(self, *args, **kwargs):
         return ProviderResponse(
             text=fake_lesson,
-            model="nvidia/nemotron-3-ultra-550b-a55b",
+            model="nvidia/nemotron-3.5-super-vl-120b-a12b",
             provider="nvidia",
             usage=ProviderUsage(input_tokens=40, output_tokens=60),
         )

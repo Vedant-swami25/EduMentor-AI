@@ -99,3 +99,46 @@ export async function getRoadmapNext(): Promise<{
 }> {
   return apiClient.get("/api/v1/student/roadmap/next");
 }
+
+export interface ProgressOverviewPayload {
+  overall_progress_pct: number;
+  lessons_total: number;
+  lessons_completed: number;
+  documents_count: number;
+  assessments_taken: number;
+  average_assessment_score: number | null;
+  current_streak_days: number;
+  weekly_activity: { date: string; label: string; count: number }[];
+  subject_progress: SubjectProgress[];
+  assessment_history: {
+    id: string;
+    percentage: number;
+    total_score: number;
+    max_score: number;
+    evaluated_at: string;
+  }[];
+  mastery: {
+    concepts: {
+      concept_label: string;
+      status: string;
+      accuracy_pct: number;
+      graded_attempts: number;
+      reason: string;
+    }[];
+    summary_counts: Record<string, number>;
+    total_events: number;
+    revision_recommendations: string[];
+  };
+  recommendations: {
+    concept_label: string;
+    subject_code?: string | null;
+    category?: string;
+    estimated_minutes: number;
+    reason: string;
+  }[];
+  recent_activity: { id: string; event_type: string; created_at: string }[];
+}
+
+export async function getProgressOverview(): Promise<ProgressOverviewPayload> {
+  return apiClient.get<ProgressOverviewPayload>("/api/v1/student/progress/overview");
+}

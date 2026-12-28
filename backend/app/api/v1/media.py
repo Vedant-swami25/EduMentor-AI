@@ -1,26 +1,35 @@
-"""Phase 3 authenticated Media, Gemini TTS, Avatar, Script & Video-Job API routes."""
+"""Phase 3 authenticated Media, Local TTS/STT, Avatar, Script & Video-Job API routes."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import Response, StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.avatar.avatar_registry import ensure_default_avatars
 from app.ai.providers.base_provider import ProviderError, ProviderNotConfiguredError
-from app.ai.tts.gemini_tts_provider import GeminiTTSProvider
+from app.ai.stt.whisper_stt_provider import WhisperLocalSTTProvider
+from app.ai.tts.mithi_tts_provider import MithiLocalTTSProvider
 from app.ai.tts.tts_service import TTSService
-from app.ai.tts.usage_guard import (
-    TTSFreeTierUnconfirmedError,
-    TTSQuotaExhaustedError,
-    TTSUsageGuard,
-)
 from app.ai.tts.voice_registry import list_voices
 from app.ai.video.job_runner import MediaJobRunner, build_and_persist_lesson_script
 from app.api.v1.deps import get_current_user
+from app.core.config import settings
 from app.db.connection import db, get_db
 from app.db.models.media import (
     AudioAsset,
@@ -68,13 +77,13 @@ async def _run_job_in_background(job_id: UUID, only_failed: bool = False) -> Non
             raise
 
 
-# ─── TTS Status, Voices, Usage & Preview ──────────────
+# ─── Local TTS Status, Voices, Usage & Preview ────────
 
 @router.get("/tts/status")
 async def get_tts_status(
     _current_user: User = Depends(get_current_user),
 ) -> dict:
-    return GeminiTTSProvider().status_snapshot()
+    return MithiLocalTTSProvider().status_snapshot()
 
 
 @router.get("/tts/voices")
@@ -87,10 +96,20 @@ async def get_tts_voices(
 
 @router.get("/tts/usage")
 async def get_tts_usage(
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> dict:
-    return await TTSUsageGuard(session).get_summary()
+    total_assets = (
+        await session.execute(
+            select(func.count(AudioAsset.id)).where(AudioAsset.user_id == current_user.id)
+        )
+    ).scalar_one()
+    return {
+        "provider": "local",
+        "model": settings.TTS_MODEL,
+        "local_inference": True,
+        "audio_assets_count": int(total_assets or 0),
+    }
 
 
 @router.post("/tts/preview", response_model=AudioAssetResponse)
@@ -108,12 +127,83 @@ async def preview_tts_voice(
             voice_id=payload.voice_id,
         )
         return AudioAssetResponse.model_validate(asset)
-    except (TTSFreeTierUnconfirmedError, ProviderNotConfiguredError) as exc:
+    except ProviderNotConfiguredError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-    except TTSQuotaExhaustedError as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except ProviderError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
+# ─── Local STT Status & Transcription ─────────────────
+
+_ALLOWED_AUDIO_EXTS = frozenset({".wav", ".webm", ".ogg", ".mp3", ".m4a", ".mp4", ".flac"})
+
+
+@router.get("/stt/status")
+async def get_stt_status(
+    _current_user: User = Depends(get_current_user),
+) -> dict:
+    return WhisperLocalSTTProvider().status_snapshot()
+
+
+@router.post("/stt/transcribe")
+async def transcribe_student_audio(
+    file: UploadFile = File(...),
+    language_hint: str | None = Form(default=None),
+    _current_user: User = Depends(get_current_user),
+) -> dict:
+    filename = file.filename or "recording.webm"
+    ext = Path(filename).suffix.lower()
+    if ext and ext not in _ALLOWED_AUDIO_EXTS:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Unsupported audio format. Please record using WAV, WebM, OGG, MP3, or M4A.",
+        )
+
+    max_bytes = max(1, settings.STT_MAX_UPLOAD_MB) * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Audio recording exceeds maximum size ({settings.STT_MAX_UPLOAD_MB} MB).",
+        )
+    if not raw:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Audio recording is empty.",
+        )
+
+    provider = WhisperLocalSTTProvider()
+    if not provider.is_available:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Local speech recognition model is not available.",
+        )
+
+    try:
+        result = await provider.transcribe(
+            raw,
+            filename=filename,
+            language_hint=language_hint,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Speech transcription failed: {exc}",
+        ) from exc
+
+    return {
+        "text": result.text,
+        "language": result.language,
+        "language_probability": result.language_probability,
+        "duration_sec": result.duration_sec,
+        "latency_ms": result.latency_ms,
+        "is_silent": result.is_silent,
+        "segments": result.segments,
+    }
 
 
 # ─── Avatar Configurations ────────────────────────────
@@ -352,6 +442,22 @@ async def stream_audio_asset(
     )
 
 
+def _stream_byte_range(stream, start: int, length: int, chunk_size: int = 64 * 1024) -> Iterator[bytes]:
+    """Stream exact byte ranges directly from disk without buffering entire MP4 in RAM."""
+    remaining = length
+    try:
+        stream.seek(start)
+        while remaining > 0:
+            to_read = min(chunk_size, remaining)
+            chunk = stream.read(to_read)
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            yield chunk
+    finally:
+        stream.close()
+
+
 @router.get("/media/video/{asset_id}")
 async def stream_video_asset(
     asset_id: UUID,
@@ -359,7 +465,7 @@ async def stream_video_asset(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ):
-    """Authenticated HTTP Range-capable MP4 streaming for smooth ``<video>`` seek."""
+    """Authenticated disk-backed HTTP Range MP4 streaming (constant memory footprint)."""
     asset = (
         await session.execute(
             select(VideoAsset).where(
@@ -370,13 +476,14 @@ async def stream_video_asset(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video asset not found.")
     storage = get_storage_service()
+    info = await storage.get_file_info(asset.video_storage_key)
     stream = await storage.get_file(asset.video_storage_key)
-    if stream is None:
+    if stream is None or info is None or info.size <= 0:
+        if stream is not None:
+            stream.close()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video file unavailable.")
 
-    data = stream.read()
-    stream.close()
-    total = len(data)
+    total = int(info.size)
     range_hdr = request.headers.get("range")
     base_headers = {
         "Accept-Ranges": "bytes",
@@ -386,28 +493,43 @@ async def stream_video_asset(
 
     if range_hdr and range_hdr.startswith("bytes="):
         spec = range_hdr.replace("bytes=", "", 1).split(",", 1)[0].strip()
-        start_str, _, end_str = spec.partition("-")
-        try:
-            start = int(start_str) if start_str else 0
-            end = int(end_str) if end_str else total - 1
-            start = max(0, min(start, total - 1))
-            end = max(start, min(end, total - 1))
-        except ValueError:
+        start_str, sep, end_str = spec.partition("-")
+        if not sep:
+            stream.close()
             return Response(status_code=status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE)
-        chunk = data[start : end + 1]
-        return Response(
-            content=chunk,
+        try:
+            if not start_str and end_str:
+                suffix = int(end_str)
+                if suffix <= 0:
+                    raise ValueError("Invalid suffix length")
+                start = max(0, total - suffix)
+                end = total - 1
+            else:
+                start = int(start_str) if start_str else 0
+                end = int(end_str) if end_str else total - 1
+            if start < 0 or end < start or start >= total:
+                raise ValueError("Range out of bounds")
+            end = min(end, total - 1)
+        except ValueError:
+            stream.close()
+            return Response(
+                status_code=status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE,
+                headers={"Content-Range": f"bytes */{total}"},
+            )
+        length = end - start + 1
+        return StreamingResponse(
+            _stream_byte_range(stream, start, length),
             status_code=status.HTTP_206_PARTIAL_CONTENT,
             media_type=asset.mime_type,
             headers={
                 **base_headers,
                 "Content-Range": f"bytes {start}-{end}/{total}",
-                "Content-Length": str(len(chunk)),
+                "Content-Length": str(length),
             },
         )
 
-    return Response(
-        content=data,
+    return StreamingResponse(
+        _stream_byte_range(stream, 0, total),
         media_type=asset.mime_type,
         headers={**base_headers, "Content-Length": str(total)},
     )

@@ -1,7 +1,7 @@
 # ============================================
-# EduMentorAI Backend — Dependencies
-# Phase 1 core dependencies kept clean without duplicate entries.
-# Future-phase packages are listed as optional comments below.
+# EduMentorAI Backend — Active Dependencies
+# Note: Install CPU PyTorch first in Docker using:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
 # ============================================
 
 # FastAPI & ASGI
@@ -13,11 +13,12 @@ pydantic==2.9.2
 pydantic-settings==2.5.2
 pydantic-extra-types==2.10.0
 
-# Database
+# Database (Neon Lakebase PostgreSQL + pgvector)
 sqlalchemy[asyncio]==2.0.34
 asyncpg==0.29.0
 alembic==1.13.2
 aiosqlite==0.20.0
+pgvector>=0.3.0
 
 # Authentication & Security
 python-jose[cryptography]==3.3.0
@@ -33,9 +34,33 @@ python-dotenv==1.0.1
 structlog>=24.0.0
 PyYAML>=6.0.0
 
-# Cloud Storage (R2 adapter foundation)
+# Storage & Files
 boto3==1.35.0
 aiofiles>=23.0.0
+
+# Document Processing & Local OCR (PyMuPDF + Tesseract)
+pymupdf>=1.24.0
+pdfplumber>=0.11.0
+python-pptx>=1.0.2
+python-docx>=1.1.0
+Pillow>=10.0.0
+opencv-python-headless>=4.9.0
+pytesseract>=0.3.10
+
+# Numerics, Audio & Video Composition
+numpy>=1.26.0
+scipy>=1.12.0
+soundfile>=0.12.1
+imageio-ffmpeg>=0.5.1
+
+# Local Self-Hosted Voice (Mithi v1 Edge TTS + faster-whisper Small INT8 STT)
+faster-whisper>=1.1.0
+safetensors>=0.4.5
+sentencepiece>=0.2.0
+misaki[en]>=0.7.0
+espeakng-loader>=0.2.0
+transformers>=4.48.0
+huggingface_hub>=0.27.0
 
 # Utilities
 email-validator==2.2.0
@@ -47,18 +72,3 @@ pytest-asyncio==0.25.3
 pytest-cov==5.0.0
 ruff==0.9.0
 mypy==1.14.1
-
-# --------------------------------------------
-# Future-Phase Dependencies (NOT required for Phase 1):
-# Phase 2 (Document processing / RAG):
-#   pgvector==0.2.5
-#   pymupdf==1.23.26
-#   pdfplumber==0.11.4
-#   python-pptx==1.0.2
-#   python-docx==1.1.0
-#   mistralai==0.4.0
-#   tiktoken==0.7.0
-# Phase 3 (Voice / Multimodal):
-#   google-generativeai==0.7.2
-# Note: No paid OpenAI dependency is required in Phase 1.
-# --------------------------------------------

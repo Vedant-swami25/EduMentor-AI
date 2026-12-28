@@ -22,7 +22,7 @@ export default function DashboardLayout({
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-50 dark:bg-surface-950">
+      <div className="min-h-screen flex items-center justify-center bg-surface-50 dark:bg-[#0a0e14]">
         <LoadingSpinner size="lg" label="Loading…" />
       </div>
     );
@@ -33,7 +33,7 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="flex min-h-screen bg-surface-50 dark:bg-surface-950">
+    <div className="flex min-h-screen bg-surface-50 dark:bg-[#0a0e14]">
       <Sidebar />
       <main className="flex-1 min-w-0 pb-20 md:pb-0">{children}</main>
     </div>

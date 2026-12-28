@@ -1,11 +1,12 @@
 from collections.abc import Iterator
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import get_current_user
+from app.core.logging import get_logger
 from app.db.connection import get_db
 from app.db.models.user import User
 from app.schemas.files import StoredFileListResponse, StoredFileResponse
@@ -17,6 +18,7 @@ from app.services.storage.file_service import (
 )
 
 router = APIRouter(prefix="/files", tags=["files"])
+logger = get_logger("files_api")
 
 
 def _stream_and_close(stream) -> Iterator[bytes]:
@@ -40,11 +42,13 @@ async def storage_status(
 
 @router.post("/upload", response_model=StoredFileResponse, status_code=status.HTTP_201_CREATED)
 async def upload_file(
+    request: Request,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> StoredFileResponse:
     """Upload a private file through StorageService and save metadata in DB."""
+    correlation_id = getattr(request.state, "correlation_id", None)
     service = FileService(session)
     max_bytes = service.max_upload_bytes
     content = await file.read(max_bytes + 1)
@@ -66,6 +70,17 @@ async def upload_file(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
+        ) from exc
+    except OSError as exc:
+        logger.error(
+            "file_upload_storage_unavailable",
+            correlation_id=correlation_id,
+            error_category="storage_unavailable",
+            error=type(exc).__name__,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="File storage is temporarily unavailable. Please try again later.",
         ) from exc
 
 

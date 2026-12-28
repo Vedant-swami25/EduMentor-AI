@@ -21,6 +21,8 @@ _SECRET_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE), r"\1<REDACTED>"),
     (re.compile(r"nvapi-[A-Za-z0-9._\-]+"), "<REDACTED_KEY>"),
     (re.compile(r"gsk_[A-Za-z0-9._\-]+"), "<REDACTED_KEY>"),
+    (re.compile(r"mstrl_[A-Za-z0-9._\-]+"), "<REDACTED_KEY>"),
+    (re.compile(r"jina_[A-Za-z0-9._\-]+"), "<REDACTED_KEY>"),
     (re.compile(r"AQ\.[A-Za-z0-9._\-]{12,}"), "<REDACTED_KEY>"),
     (re.compile(r"(for account\s+['\"])[^'\"]+(['\"])", re.IGNORECASE), r"\1<REDACTED_ACCOUNT>\2"),
     (re.compile(r'("account(?:_id)?"\s*:\s*")[^"]+(")', re.IGNORECASE), r'\1<REDACTED_ACCOUNT>\2'),
@@ -176,7 +178,7 @@ def extract_json_object(text: str) -> dict[str, Any]:
 
 
 class BaseAIProvider(ABC):
-    """Unified provider contract for NVIDIA Nemotron, Mistral, and Groq."""
+    """Unified provider contract for NVIDIA Nemotron and Groq chat providers."""
 
     name: str
 
