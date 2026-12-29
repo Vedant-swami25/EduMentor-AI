@@ -8,7 +8,7 @@ import { API_BASE_URL } from "./config";
 
 export type LearningMode = "basic_overview" | "for_exam" | "topic_mastery";
 export type AnswerSource = "document_only" | "general_knowledge" | "hybrid";
-export type LanguageCode = "en" | "hi" | "hinglish";
+export type LanguageCode = "en" | "hi" | "hinglish" | "mr";
 
 export interface TeachingDocument {
   id: string;
@@ -111,6 +111,26 @@ export interface ProviderStatusPayload {
 
 export async function getProvidersStatus(): Promise<ProviderStatusPayload> {
   return apiClient.get<ProviderStatusPayload>("/api/v1/teaching/providers/status");
+}
+
+export interface LibraryResourceItem {
+  id: string;
+  entity_id: string;
+  origin: "uploaded" | "generated";
+  content_type: "uploaded_document" | "notes" | "video";
+  title: string;
+  subtitle: string;
+  status: string;
+  open_href: string;
+  download_path?: string | null;
+  created_at: string;
+}
+
+export async function listUnifiedLibrary(): Promise<{
+  items: LibraryResourceItem[];
+  total: number;
+}> {
+  return apiClient.get("/api/v1/teaching/library");
 }
 
 export async function listTeachingDocuments(): Promise<{

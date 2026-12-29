@@ -31,6 +31,11 @@ async def create_assessment(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> AssessmentDetail:
+    try:
+        payload.validate_count_step()
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
     svc = AssessmentService(session)
     try:
         assessment = await svc.create_assessment(
@@ -41,6 +46,7 @@ async def create_assessment(
             lesson_id=payload.lesson_id,
             subject_code=payload.subject_code,
             question_count=payload.question_count,
+            marks_per_question=payload.marks_per_question,
             time_limit_minutes=payload.time_limit_minutes,
             language=payload.language,
         )

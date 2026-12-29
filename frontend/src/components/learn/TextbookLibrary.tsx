@@ -272,14 +272,33 @@ export default function TextbookLibrary({
           <LoadingSpinner size="md" label="Loading textbook library…" />
         </div>
       ) : books.length === 0 ? (
-        <EmptyState
-          title="No verified textbooks match these filters"
-          message={
-            selectedStateSource?.integration_status === "registry_only"
-              ? `${selectedStateSource.name} is registered as an official portal, but its textbook catalogue has not yet been integrated and verified.`
-              : "Try clearing one or more filters to browse available official textbooks and syllabuses."
-          }
-        />
+        <div className="space-y-3">
+          <EmptyState
+            title="No verified textbooks match these filters"
+            message={
+              selectedStateSource?.integration_status === "registry_only"
+                ? `${selectedStateSource.name} is registered as an official portal, but its textbook catalogue has not yet been integrated and verified.`
+                : "Try clearing one or more filters to browse available official textbooks and syllabuses."
+            }
+          />
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                setBoard("");
+                setStateCode("");
+                setClassLevel("");
+                setSubject("");
+                setMedium("");
+                setYear("");
+                setQuery("");
+              }}
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-primary-600 text-white hover:bg-primary-700 transition-colors cursor-pointer"
+            >
+              Show All Verified Textbooks
+            </button>
+          </div>
+        </div>
       ) : (
         <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {books.map((book) => {

@@ -34,6 +34,7 @@ export default function AssessmentPage() {
   const [topic, setTopic] = useState("");
   const [difficulty, setDifficulty] = useState("medium");
   const [questionCount, setQuestionCount] = useState(5);
+  const [marksPerQuestion, setMarksPerQuestion] = useState(2);
   const [creating, setCreating] = useState(false);
 
   const [active, setActive] = useState<AssessmentRecord | null>(null);
@@ -90,7 +91,8 @@ export default function AssessmentPage() {
         topic: clean,
         assessment_type: "practice",
         difficulty,
-        question_count: Math.max(1, Math.min(15, questionCount)),
+        question_count: questionCount,
+        marks_per_question: marksPerQuestion,
       });
       setTopic("");
       await loadAssessments();
@@ -208,17 +210,44 @@ export default function AssessmentPage() {
               Create
             </Button>
           </div>
-          <div className="flex items-center gap-3 text-xs text-surface-500 dark:text-slate-400">
-            <label htmlFor="q-count">Questions (1–15):</label>
-            <input
-              id="q-count"
-              type="number"
-              min={1}
-              max={15}
-              value={questionCount}
-              onChange={(e) => setQuestionCount(Number(e.target.value))}
-              className="w-16 px-2 py-1 rounded-lg border border-surface-300 dark:border-white/10 bg-white dark:bg-[#0f1520] text-surface-900 dark:text-white"
-            />
+          <div className="flex flex-wrap items-center gap-4 text-xs text-surface-600 dark:text-slate-300">
+            <div className="flex items-center gap-2">
+              <label htmlFor="q-count" className="font-semibold">
+                Questions:
+              </label>
+              <select
+                id="q-count"
+                value={questionCount}
+                onChange={(e) => setQuestionCount(Number(e.target.value))}
+                className="px-2.5 py-1.5 rounded-lg border border-surface-300 dark:border-white/10 bg-white dark:bg-[#0f1520] text-surface-900 dark:text-white"
+              >
+                {[5, 10, 15, 20, 25].map((n) => (
+                  <option key={n} value={n}>
+                    {n} Questions
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="q-marks" className="font-semibold">
+                Marks per question:
+              </label>
+              <select
+                id="q-marks"
+                value={marksPerQuestion}
+                onChange={(e) => setMarksPerQuestion(Number(e.target.value))}
+                className="px-2.5 py-1.5 rounded-lg border border-surface-300 dark:border-white/10 bg-white dark:bg-[#0f1520] text-surface-900 dark:text-white"
+              >
+                {[1, 2, 3, 4, 5].map((m) => (
+                  <option key={m} value={m}>
+                    {m} {m === 1 ? "Mark" : "Marks"}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <span className="text-[#b8921f] dark:text-[#f9d976] font-semibold">
+              Total: {questionCount * marksPerQuestion} Marks
+            </span>
           </div>
         </section>
 

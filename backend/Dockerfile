@@ -26,12 +26,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Install CPU PyTorch separately so the image remains compact and portable
+# Pin torch<2.15 (spacy-curated-transformers / misaki[en] require torch.jit.script)
+# Separate cached layers keep rebuilds fast and exclude dev-only tools (pytest/ruff/mypy) from runtime image.
 COPY requirements.txt ./
 RUN pip install --upgrade pip \
-    && pip install torch --index-url https://download.pytorch.org/whl/cpu \
-    && pip install -r requirements.txt \
+    && pip install --default-timeout=120 --retries 5 "torch==2.14.0" --index-url https://download.pytorch.org/whl/cpu
+RUN grep -vE '^(pytest|ruff|mypy)' requirements.txt > /tmp/requirements-runtime.txt \
+    && pip install --default-timeout=120 --retries 5 -r /tmp/requirements-runtime.txt \
+    && rm -f /tmp/requirements-runtime.txt \
     && python -m spacy download en_core_web_sm
+
+# Separate layer for Devanagari typography (Noto Sans/Serif Devanagari) so Python deps stay cached
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    fontconfig \
+    fonts-noto-core \
+    && fc-cache -f \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY app ./app
 COPY alembic ./alembic

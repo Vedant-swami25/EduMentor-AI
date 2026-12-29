@@ -100,11 +100,48 @@ export async function getRoadmapNext(): Promise<{
   return apiClient.get("/api/v1/student/roadmap/next");
 }
 
+export interface StudyPlanDay {
+  day: number;
+  topic: string;
+  subtopics?: string[];
+  goal: string;
+  type: "learn" | "practice" | "revision" | "assessment" | string;
+  tasks: string[];
+  estimated_minutes: number;
+}
+
+export interface GeneratedStudyPlan {
+  mode: "class_subject" | "topic";
+  target: string;
+  level_label: string;
+  board_label: string;
+  title: string;
+  difficulty: string;
+  recommended_days: number;
+  recommended_hours_per_day: number;
+  total_expected_hours: number;
+  selected_days: number;
+  selected_hours_per_day?: number;
+  summary: string;
+  days: StudyPlanDay[];
+}
+
+export async function generateStudyPlan(payload: {
+  mode: "class_subject" | "topic";
+  subject?: string;
+  topic?: string;
+  target_days?: number;
+  hours_per_day?: number;
+}): Promise<GeneratedStudyPlan> {
+  return apiClient.post<GeneratedStudyPlan>("/api/v1/student/roadmap/generate-plan", payload);
+}
+
 export interface ProgressOverviewPayload {
   overall_progress_pct: number;
   lessons_total: number;
   lessons_completed: number;
   documents_count: number;
+  videos_count?: number;
   assessments_taken: number;
   average_assessment_score: number | null;
   current_streak_days: number;

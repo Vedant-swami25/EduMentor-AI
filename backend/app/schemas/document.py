@@ -106,7 +106,7 @@ class DocumentListResponse(BaseModel):
 
 class DocumentAskRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
-    language: str = Field(default="en", pattern="^(en|hi|hinglish)$")
+    language: str = Field(default="en", pattern="^(en|hi|hinglish|mr)$")
 
 
 class SourceCitation(BaseModel):

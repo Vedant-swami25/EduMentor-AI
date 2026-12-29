@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Header from "@/components/dashboard/Header";
+import GeneratedLibrarySection from "@/components/documents/GeneratedLibrarySection";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
@@ -468,6 +469,8 @@ export default function DocumentsPage() {
             })}
           </section>
         )}
+
+        <GeneratedLibrarySection />
       </div>
 
       {/* Inline Delete Confirmation Modal */}

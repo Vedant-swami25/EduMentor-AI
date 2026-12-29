@@ -96,7 +96,7 @@ export default function Sidebar() {
   return (
     <>
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex flex-col w-64 bg-white dark:bg-[#0a0e14] border-r border-surface-200 dark:border-white/[0.08] h-screen sticky top-0">
+      <aside className="hidden md:flex flex-col w-64 bg-white dark:bg-[#090a0d] border-r border-surface-200 dark:border-white/[0.08] h-screen sticky top-0">
         {/* Brand */}
         <div className="px-5 h-20 flex items-center border-b border-surface-200 dark:border-white/[0.08]">
           <Link href="/dashboard" className="flex items-center gap-2.5">
@@ -106,7 +106,7 @@ export default function Sidebar() {
               </svg>
             </div>
             <span className="font-serif text-lg font-semibold text-surface-900 dark:text-white tracking-tight">
-              EduMentor<span className="gold-text-gradient">AI</span>
+              Edumentor <span className="gold-text-gradient">AI</span>
             </span>
           </Link>
         </div>

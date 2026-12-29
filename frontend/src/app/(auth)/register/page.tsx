@@ -1,10 +1,10 @@
 "use client";
 
 /* ============================================
-   EduMentorAI — Register Page
+   EduMentorAI — Register Page (Golden + Black Luxury)
    ============================================ */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -41,6 +41,12 @@ export default function RegisterPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setHydrated(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   const {
     register,
@@ -68,11 +74,11 @@ export default function RegisterPage() {
       if (error instanceof ApiRequestError) {
         setGeneralError(
           error.statusCode === 409
-            ? "An account with this email already exists"
+            ? "An account with this email already exists."
             : error.message
         );
       } else {
-        setGeneralError("Unable to connect. Please check your connection and try again.");
+        setGeneralError("Unable to reach the server. Please check your connection and try again.");
       }
     } finally {
       setIsLoading(false);
@@ -81,23 +87,25 @@ export default function RegisterPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-surface-900 dark:text-white mb-1">
-        Create your account
-      </h1>
-      <p className="text-sm text-surface-500 dark:text-surface-400 mb-6">
-        Start your personalized learning journey
-      </p>
+      <div className="mb-7">
+        <h1 className="font-serif text-3xl font-semibold text-surface-900 dark:text-white tracking-tight">
+          Create your account
+        </h1>
+        <p className="text-sm text-surface-500 dark:text-slate-400 mt-1.5">
+          Begin your personalized learning experience
+        </p>
+      </div>
 
       {generalError && (
         <div
-          className="mb-4 p-3 rounded-xl bg-danger-50 dark:bg-danger-950/60 border border-danger-200 dark:border-danger-600/40 text-sm text-danger-600 dark:text-danger-400"
+          className="mb-5 p-3.5 rounded-xl bg-danger-50 dark:bg-danger-950/50 border border-danger-200 dark:border-danger-500/35 text-sm text-danger-600 dark:text-danger-300"
           role="alert"
         >
           {generalError}
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <Input
           id="register-name"
           label="Full Name"
@@ -144,20 +152,27 @@ export default function RegisterPage() {
           disabled={isLoading}
         />
 
-        <Button type="submit" fullWidth size="lg" isLoading={isLoading} className="mt-2">
+        <Button
+          type="submit"
+          fullWidth
+          size="lg"
+          isLoading={isLoading}
+          disabled={!hydrated || isLoading}
+          className="shimmer-btn rounded-full mt-2"
+        >
           Create Account
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-surface-500 dark:text-surface-400">
+      <div className="mt-7 pt-5 border-t border-surface-200 dark:border-white/[0.08] text-center text-sm text-surface-500 dark:text-slate-400">
         Already have an account?{" "}
         <Link
           href="/login"
-          className="font-semibold text-primary-600 dark:text-primary-400 hover:underline"
+          className="font-semibold text-[#9c7a16] dark:text-[#f3d678] hover:underline"
         >
           Sign in
         </Link>
-      </p>
+      </div>
     </>
   );
 }

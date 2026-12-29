@@ -33,6 +33,27 @@ const EDUCATION_LEVELS: { value: EducationLevel; label: string }[] = [
   { value: "others", label: "Others" },
 ];
 
+const HIGHER_ED_PATHS = [
+  {
+    key: "12th_completed",
+    label: "12th Completed",
+    description: "Entrance exams, diploma, degree prep, or gap year",
+    options: ["JEE / Engineering Entrance", "NEET / Medical Entrance", "CUET / UG Degree Prep", "CA / Commerce & Finance", "Competitive Exams", "General Self-Study"],
+  },
+  {
+    key: "engineering",
+    label: "Engineering",
+    description: "B.Tech / B.E. / Diploma branches and academic years",
+    options: ["Computer Science / IT", "AI & Data Science", "Electronics & Communication", "Electrical Engineering", "Mechanical Engineering", "Civil Engineering"],
+  },
+  {
+    key: "other_stream",
+    label: "Other Educational Streams",
+    description: "Science, Commerce, Arts, Medical, Law, or independent learning",
+    options: ["B.Sc / Pure Sciences", "B.Com / BBA / MBA", "B.A / Humanities / Arts", "MBBS / Pharmacy / Nursing", "LLB / Law", "Independent / Skill Learning"],
+  },
+];
+
 const BOARDS: { value: Board; label: string; description: string }[] = [
   { value: "CBSE", label: "CBSE", description: "Central Board of Secondary Education" },
   { value: "ICSE", label: "ICSE", description: "Indian Certificate of Secondary Education" },
@@ -192,10 +213,15 @@ export default function OnboardingPage() {
 
     try {
       const isOthers = state.data.educationLevel === "others";
+      const higherEdSummary = isOthers
+        ? [state.data.educationCategory, state.data.streamDetail].filter(Boolean).join(" — ") || null
+        : null;
       await createStudentProfile(
         isOthers
           ? {
               education_level: "others",
+              board: null,
+              additional_context: higherEdSummary,
               theme_preference: theme,
             }
           : {
@@ -267,17 +293,17 @@ export default function OnboardingPage() {
   const isOthers = state.data.educationLevel === "others";
 
   return (
-    <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex flex-col">
-      <header className="border-b border-surface-200 dark:border-surface-800 bg-white/85 dark:bg-surface-900/85 backdrop-blur-sm sticky top-0 z-20">
-        <div className="max-w-2xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center">
-              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <div className="min-h-screen bg-surface-50 dark:bg-[#090a0d] flex flex-col">
+      <header className="border-b border-surface-200 dark:border-white/[0.08] bg-white/85 dark:bg-[#090a0d]/80 backdrop-blur-xl sticky top-0 z-20">
+        <div className="max-w-2xl mx-auto px-4 h-20 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg gold-gradient flex items-center justify-center shadow-[0_0_16px_rgba(212,175,55,0.22)]">
+              <svg className="w-5 h-5 text-[#0a0a0b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342" />
               </svg>
             </div>
-            <span className="text-lg font-bold text-surface-900 dark:text-white">
-              EduMentor<span className="text-primary-600 dark:text-primary-400">AI</span>
+            <span className="font-serif text-xl font-semibold text-surface-900 dark:text-white tracking-tight">
+              Edumentor <span className="gold-text-gradient">AI</span>
             </span>
           </div>
           <ThemeToggle />
@@ -326,9 +352,69 @@ export default function OnboardingPage() {
                 ))}
               </div>
               {isOthers && (
-                <p className="mt-5 p-4 rounded-xl bg-primary-50 dark:bg-primary-950/60 border border-primary-200 dark:border-primary-800 text-sm text-primary-800 dark:text-primary-200">
-                  No board, state, or fixed subject selection is required for <strong>Others</strong>. Click <strong>Complete Setup</strong> to go straight to your dashboard.
-                </p>
+                <div className="mt-6 space-y-4 p-5 rounded-2xl border border-primary-200 dark:border-[#d4af37]/30 bg-primary-50/70 dark:bg-white/[0.03]">
+                  <div>
+                    <h3 className="text-base font-semibold text-surface-900 dark:text-white">
+                      Tell us your current path
+                    </h3>
+                    <p className="text-xs text-surface-600 dark:text-slate-300 mt-0.5">
+                      No school board is required. Choose the path that best matches your studies so we can tailor explanations and plans for you.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {HIGHER_ED_PATHS.map((p) => {
+                      const active = state.data.educationCategory === p.label;
+                      return (
+                        <button
+                          key={p.key}
+                          type="button"
+                          onClick={() =>
+                            updateData({
+                              educationCategory: p.label,
+                              streamDetail: p.options[0],
+                            })
+                          }
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            active
+                              ? "border-[#d4af37] bg-[#d4af37]/15 text-surface-900 dark:text-white"
+                              : "border-surface-200 dark:border-white/10 bg-white dark:bg-[#0f1520] text-surface-700 dark:text-slate-300 hover:border-[#d4af37]/50"
+                          }`}
+                        >
+                          <p className="text-sm font-semibold">{p.label}</p>
+                          <p className="text-[11px] opacity-80 mt-0.5">{p.description}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {state.data.educationCategory && (
+                    <div>
+                      <label
+                        htmlFor="higher-ed-stream"
+                        className="block text-xs font-semibold text-surface-700 dark:text-slate-200 mb-1.5"
+                      >
+                        Course / Stream / Focus Area
+                      </label>
+                      <select
+                        id="higher-ed-stream"
+                        value={state.data.streamDetail || ""}
+                        onChange={(e) => updateData({ streamDetail: e.target.value })}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-surface-300 dark:border-white/15 bg-white dark:bg-[#0f1520] text-sm text-surface-900 dark:text-white"
+                      >
+                        {(
+                          HIGHER_ED_PATHS.find((p) => p.label === state.data.educationCategory)
+                            ?.options || []
+                        ).map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <p className="text-xs text-surface-600 dark:text-slate-400">
+                    Click <strong>Complete Setup</strong> to go straight to your dashboard.
+                  </p>
+                </div>
               )}
             </div>
           )}
@@ -416,7 +502,7 @@ export default function OnboardingPage() {
                       key={subj.code}
                       className="flex items-center gap-3 px-4 py-3.5 rounded-xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900"
                     >
-                      <div className="w-8 h-8 rounded-lg gradient-primary text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                      <div className="w-8 h-8 rounded-lg gold-gradient text-[#0a0a0b] text-xs font-bold flex items-center justify-center flex-shrink-0">
                         {subj.name.charAt(0)}
                       </div>
                       <div className="min-w-0">
@@ -470,8 +556,8 @@ export default function OnboardingPage() {
                           onClick={() => toggleStrong(subj.code)}
                           className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                             isStrong
-                              ? "bg-accent-500 text-white border-accent-500"
-                              : "border-surface-300 dark:border-surface-700 text-surface-600 dark:text-surface-300 hover:border-accent-400"
+                              ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/60"
+                              : "border-surface-300 dark:border-white/10 text-surface-600 dark:text-slate-300 hover:border-emerald-400/60"
                           }`}
                         >
                           Strong
@@ -481,8 +567,8 @@ export default function OnboardingPage() {
                           onClick={() => toggleWeak(subj.code)}
                           className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                             isWeak
-                              ? "bg-warning-500 text-white border-warning-500"
-                              : "border-surface-300 dark:border-surface-700 text-surface-600 dark:text-surface-300 hover:border-warning-400"
+                              ? "gold-gradient text-[#0a0a0b] border-transparent"
+                              : "border-surface-300 dark:border-white/10 text-surface-600 dark:text-slate-300 hover:border-[#d4af37]/60"
                           }`}
                         >
                           Weak

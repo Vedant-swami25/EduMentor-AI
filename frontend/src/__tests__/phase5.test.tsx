@@ -1,100 +1,189 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 import RoadmapPage from "@/app/(dashboard)/roadmap/page";
 
+const mockAddToast = vi.fn();
 vi.mock("@/components/ui/Toast", () => ({
-  useToast: () => ({ addToast: vi.fn() }),
+  useToast: () => ({ addToast: mockAddToast }),
 }));
 vi.mock("@/components/dashboard/Header", () => ({
   default: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 
-const mockGetStudentRoadmap = vi.fn();
-
-vi.mock("@/lib/api/intelligence", () => ({
-  getStudentRoadmap: () => mockGetStudentRoadmap(),
-  refreshStudentRoadmap: vi.fn(),
-  getRoadmapNext: vi.fn(),
+const mockGetStudentProfile = vi.fn();
+vi.mock("@/lib/api/learner", () => ({
+  getStudentProfile: () => mockGetStudentProfile(),
 }));
 
-describe("Phase 5 Learning Roadmap UI", () => {
+const mockGenerateStudyPlan = vi.fn();
+vi.mock("@/lib/api/intelligence", () => ({
+  generateStudyPlan: (...args: unknown[]) => mockGenerateStudyPlan(...args),
+}));
+
+describe("Simplified Study Roadmap UI", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    mockGetStudentProfile.mockResolvedValue({
+      education_level: "class_10",
+      board: "CBSE",
+      subject_details: [
+        { code: "CBSE_10_MATH", name: "Mathematics" },
+        { code: "CBSE_10_SCI", name: "Science" },
+      ],
+    });
   });
 
-  it("renders recommended next step, time priority choice, subject progress, and roadmap nodes", async () => {
-    mockGetStudentRoadmap.mockResolvedValue({
-      roadmap_id: "rm-1",
-      version: 2,
-      available_minutes_per_day: 45,
-      time_plan: {
-        scenario: "limited",
-        needs_priority_choice: true,
-        available_minutes: 45,
-        estimated_needed_minutes: 60,
-        guidance: "Choose a priority for your 45-minute session.",
-        suggested_options: ["exam_prep", "revision", "high_priority", "multi_session"],
-      },
-      priority_mode: null,
-      recommended_next: {
-        concept_label: "Percentage",
-        subject_code: "MATH",
-        chapter_name: "Commercial Math",
-        topic_name: "Percentage",
-        priority_score: 95,
-        reason: "Needs revision and unlocks Profit and Loss.",
-        estimated_minutes: 20,
-        action: "revise",
-      },
-      subject_progress: [
-        { subject_code: "MATH", total: 3, mastered: 1, needs_revision: 1, in_progress: 0, progress_pct: 33.3 },
-      ],
-      items: [
+  it("uses saved profile for Class & Subject mode and displays ONLY the clean day-wise schedule", async () => {
+    mockGenerateStudyPlan.mockResolvedValue({
+      mode: "class_subject",
+      target: "Mathematics",
+      level_label: "Class 10",
+      board_label: "CBSE",
+      title: "Mathematics — 4-Day Study Roadmap",
+      difficulty: "medium",
+      recommended_days: 10,
+      recommended_hours_per_day: 1.5,
+      total_expected_hours: 15,
+      selected_days: 4,
+      selected_hours_per_day: 1.5,
+      summary: "Focused plan respecting prerequisites.",
+      days: [
         {
-          concept_id: "c1",
-          concept_label: "Percentage",
-          subject_code: "MATH",
-          chapter_name: "Commercial Math",
-          topic_name: "Percentage",
-          category: "needs_revision",
-          learning_status: "needs_revision",
-          priority_score: 95,
-          reason: "Needs revision.",
-          estimated_minutes: 20,
-          difficulty: "medium",
-          locked_by_prerequisites: [],
-          postponed: false,
+          day: 1,
+          topic: "Linear Equations",
+          subtopics: ["Substitution", "Elimination"],
+          goal: "Solve two-variable equations confidently",
+          type: "learn",
+          tasks: ["Watch the lesson", "Solve 5 guided problems"],
+          estimated_minutes: 90,
         },
         {
-          concept_id: "c2",
-          concept_label: "Profit and Loss",
-          subject_code: "MATH",
-          chapter_name: "Commercial Math",
-          topic_name: "Profit and Loss",
-          category: "upcoming",
-          learning_status: "not_started",
-          priority_score: 30,
-          reason: "Prerequisite pending.",
-          estimated_minutes: 25,
-          difficulty: "medium",
-          locked_by_prerequisites: ["Percentage"],
-          postponed: false,
+          day: 2,
+          topic: "Quadratic Equations",
+          subtopics: ["Factorisation", "Quadratic Formula"],
+          goal: "Find roots accurately",
+          type: "learn",
+          tasks: ["Learn discriminant rules"],
+          estimated_minutes: 90,
+        },
+        {
+          day: 3,
+          topic: "Revision",
+          subtopics: ["Linear", "Quadratic"],
+          goal: "Revise key formulas",
+          type: "revision",
+          tasks: ["Mixed practice set"],
+          estimated_minutes: 90,
+        },
+        {
+          day: 4,
+          topic: "Assessment Prep",
+          subtopics: ["Full Quiz"],
+          goal: "Verify exam readiness",
+          type: "assessment",
+          tasks: ["Timed self-test"],
+          estimated_minutes: 90,
         },
       ],
-      summary_counts: { needs_revision: 1, mastered: 1 },
-      note: "Model weights are NOT retrained.",
     });
 
     render(<RoadmapPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Recommended Next Step/i)).toBeInTheDocument();
-      expect(screen.getAllByText("Percentage").length).toBeGreaterThan(0);
-      expect(screen.getByText("Revise Now")).toBeInTheDocument();
-      expect(screen.getByText("Exam Prep")).toBeInTheDocument();
-      expect(screen.getByText(/Requires prerequisite\(s\): Percentage/i)).toBeInTheDocument();
-      expect(screen.getByText("33.3%")).toBeInTheDocument();
+      expect(screen.getByText(/Uses Class 10 · CBSE/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mathematics" })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("Number of days"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Daily study hours"), { target: { value: "1.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Generate Roadmap" }));
+
+    await waitFor(() => {
+      expect(mockGenerateStudyPlan).toHaveBeenCalledWith({
+        mode: "class_subject",
+        subject: "Mathematics",
+        topic: undefined,
+        target_days: 4,
+        hours_per_day: 1.5,
+      });
+      expect(screen.getByText("Mathematics — 4-Day Study Roadmap")).toBeInTheDocument();
+      expect(screen.getByText("Linear Equations")).toBeInTheDocument();
+      expect(screen.getByText("Quadratic Equations")).toBeInTheDocument();
+      expect(screen.getByText(/Study Today/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/1 hr 30 min/i).length).toBeGreaterThan(0);
+    });
+
+    // Zero old clutter present
+    const body = document.body.textContent || "";
+    expect(body).not.toContain("Model weights are NOT retrained");
+    expect(body).not.toContain("Choose priority:");
+    expect(body).not.toContain("All Categories");
+  });
+
+  it("supports Specific Topic mode with custom duration", async () => {
+    mockGenerateStudyPlan.mockResolvedValue({
+      mode: "topic",
+      target: "Probability",
+      level_label: "Class 10",
+      board_label: "CBSE",
+      title: "Probability — 3-Day Study Roadmap",
+      difficulty: "easy",
+      recommended_days: 3,
+      recommended_hours_per_day: 1,
+      total_expected_hours: 3,
+      selected_days: 3,
+      selected_hours_per_day: 0.5,
+      summary: "Concise topic plan.",
+      days: [
+        {
+          day: 1,
+          topic: "Probability Basics",
+          subtopics: ["Sample Space"],
+          goal: "Understand basic chance",
+          type: "learn",
+          tasks: ["Learn coin & dice examples"],
+          estimated_minutes: 30,
+        },
+        {
+          day: 2,
+          topic: "Compound Events",
+          subtopics: ["Cards & Marbles"],
+          goal: "Apply probability formula",
+          type: "practice",
+          tasks: ["Practice 8 questions"],
+          estimated_minutes: 30,
+        },
+        {
+          day: 3,
+          topic: "Probability Test",
+          subtopics: ["Review"],
+          goal: "Test understanding",
+          type: "assessment",
+          tasks: ["Take quick quiz"],
+          estimated_minutes: 30,
+        },
+      ],
+    });
+
+    render(<RoadmapPage />);
+    fireEvent.click(screen.getByText("Specific Topic"));
+    fireEvent.change(screen.getByLabelText("Topic"), { target: { value: "Probability" } });
+    fireEvent.change(screen.getByLabelText("Number of days"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Daily study hours"), { target: { value: "0.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Generate Roadmap" }));
+
+    await waitFor(() => {
+      expect(mockGenerateStudyPlan).toHaveBeenCalledWith({
+        mode: "topic",
+        subject: undefined,
+        topic: "Probability",
+        target_days: 3,
+        hours_per_day: 0.5,
+      });
+      expect(screen.getByText("Probability — 3-Day Study Roadmap")).toBeInTheDocument();
+      expect(screen.getAllByText(/30 min/i).length).toBeGreaterThan(0);
     });
   });
 });

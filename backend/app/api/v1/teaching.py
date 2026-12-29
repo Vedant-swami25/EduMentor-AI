@@ -420,6 +420,114 @@ async def get_providers_status(
     }
 
 
+@router.get("/library")
+async def list_unified_learning_library(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> dict:
+    """Unified chronological student library containing uploaded documents,
+    AI-generated notes/lessons, and generated video lessons (zero duplicates).
+    """
+    from app.db.models.media import VideoAsset
+
+    uid = current_user.id
+    docs = (
+        await session.execute(
+            select(TeachingDocument)
+            .where(TeachingDocument.user_id == uid)
+            .order_by(TeachingDocument.created_at.desc())
+            .limit(100)
+        )
+    ).scalars().all()
+    lessons = (
+        await session.execute(
+            select(TeachingLesson)
+            .where(TeachingLesson.user_id == uid)
+            .order_by(TeachingLesson.created_at.desc())
+            .limit(100)
+        )
+    ).scalars().all()
+    videos = (
+        await session.execute(
+            select(VideoAsset)
+            .where(VideoAsset.user_id == uid)
+            .order_by(VideoAsset.created_at.desc())
+            .limit(100)
+        )
+    ).scalars().all()
+
+    lesson_title_map = {
+        les.id: str((les.lesson_json or {}).get("lesson_title") or les.topic)
+        for les in lessons
+    }
+    items: list[dict] = []
+    for d in docs:
+        items.append(
+            {
+                "id": f"doc:{d.id}",
+                "entity_id": str(d.id),
+                "origin": "uploaded",
+                "content_type": "uploaded_document",
+                "title": d.title,
+                "subtitle": d.mime_type,
+                "status": d.status,
+                "open_href": f"/teaching-room?doc={d.id}",
+                "download_path": None,
+                "created_at": d.created_at.isoformat(),
+            }
+        )
+    notes_topics = {
+        (les.topic or "").strip().lower()
+        for les in lessons
+        if les.providers_used_json != ["auto_video"]
+        and not (les.lesson_json or {}).get("_video_pending")
+    }
+    for les in lessons:
+        lj = les.lesson_json or {}
+        if lj.get("_video_pending"):
+            continue
+        if (
+            les.providers_used_json == ["auto_video"]
+            and (les.topic or "").strip().lower() in notes_topics
+        ):
+            continue
+        title = lesson_title_map[les.id]
+        items.append(
+            {
+                "id": f"lesson:{les.id}",
+                "entity_id": str(les.id),
+                "origin": "generated",
+                "content_type": "notes",
+                "title": title,
+                "subtitle": f"{les.topic} · {les.language.upper()}",
+                "status": "completed" if les.completed else "ready",
+                "open_href": f"/teaching-room?topic={les.topic}",
+                "download_path": None,
+                "created_at": les.created_at.isoformat(),
+            }
+        )
+    for v in videos:
+        title = lesson_title_map.get(v.lesson_id, "Video Lesson")
+        suffix = f" (Part {v.part_number}/{v.total_parts})" if v.total_parts > 1 else ""
+        items.append(
+            {
+                "id": f"video:{v.id}",
+                "entity_id": str(v.id),
+                "origin": "generated",
+                "content_type": "video",
+                "title": f"{title}{suffix}",
+                "subtitle": f"{round(v.duration_sec or 0)}s · {v.language.upper()}",
+                "status": v.status,
+                "open_href": "/teaching-room",
+                "download_path": f"/api/v1/teaching/media/video/{v.id}",
+                "created_at": v.created_at.isoformat(),
+            }
+        )
+
+    items.sort(key=lambda x: x["created_at"], reverse=True)
+    return {"items": items, "total": len(items)}
+
+
 @router.get("/usage/summary")
 async def get_usage_summary(
     _current_user: User = Depends(get_current_user),

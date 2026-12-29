@@ -29,7 +29,7 @@ from app.ai.providers.base_provider import (
 )
 from app.ai.rag.embedding_service import EmbeddingService
 from app.ai.rag.retrieval_service import RetrievalService
-from app.ai.teaching.lesson_generator import LessonGenerator
+from app.ai.teaching.lesson_generator import LessonGenerator, LessonLanguageMismatchError
 from app.ai.teaching.lesson_planner import (
     AnswerSource,
     LanguageCode,
@@ -260,6 +260,18 @@ class EduMentorOrchestrator:
                 error_code=err_code,
             )
 
+        except LessonLanguageMismatchError as exc:
+            logger.warning(
+                "lesson_language_mismatch",
+                correlation_id=self.correlation_id,
+                language=language,
+            )
+            return WorkflowResult(
+                success=False,
+                providers_used=providers_used,
+                error=str(exc),
+                error_code="LANGUAGE_GENERATION_FAILED",
+            )
         except ValidationError as exc:
             logger.warning(
                 "lesson_validation_failed",

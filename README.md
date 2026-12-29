@@ -2,144 +2,125 @@
 
 <h1>EduMentorAI</h1>
 
-<a href="#features">
-  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=22&duration=2800&pause=1000&color=2563EB&center=true&vCenter=true&width=640&lines=Learn+Smarter.+Understand+Deeper.+Grow+Faster.;Your+Personalized+AI+Teacher+for+CBSE%2C+ICSE+%26+State+Boards.;Document+RAG+%E2%80%A2+Interactive+Checkpoints+%E2%80%A2+Adaptive+Roadmaps" alt="EduMentorAI — Learn Smarter. Understand Deeper. Grow Faster." />
-</a>
-
 <p>
-  <strong>Learn Smarter. Understand Deeper. Grow Faster.</strong><br />
-  An AI-powered personalized education platform built around curriculum-aligned teaching, document intelligence (RAG), local 2D teacher videos, misconception detection, adaptive recovery, and prerequisite-aware learning roadmaps.
+  <strong>Personalized AI-powered education platform built for structured, syllabus-aligned learning.</strong>
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+" />
-  <img src="https://img.shields.io/badge/FastAPI-0.141%2B-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/Next.js-16.3.4-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 16" />
-  <img src="https://img.shields.io/badge/React-19.2.8-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" />
-  <img src="https://img.shields.io/badge/PostgreSQL-Neon%20%2B%20pgvector-336791?style=for-the-badge&logo=postgresql&logoColor=white" alt="Neon PostgreSQL + pgvector" />
-  <img src="https://img.shields.io/badge/FFmpeg-7.1-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg 7.1" />
+  <img src="https://img.shields.io/badge/Next.js-16.3.4-0A0E14?style=flat-square&logo=nextdotjs&logoColor=D4AF37" alt="Next.js 16.3.4" />
+  <img src="https://img.shields.io/badge/React-19.2.8-0A0E14?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19.2.8" />
+  <img src="https://img.shields.io/badge/FastAPI-0.115.0-0A0E14?style=flat-square&logo=fastapi&logoColor=009688" alt="FastAPI 0.115.0" />
+  <img src="https://img.shields.io/badge/PostgreSQL-Neon%20%2B%20pgvector-0A0E14?style=flat-square&logo=postgresql&logoColor=336791" alt="Neon PostgreSQL + pgvector" />
+  <img src="https://img.shields.io/badge/Docker-Compose-0A0E14?style=flat-square&logo=docker&logoColor=2496ED" alt="Docker Compose" />
 </p>
 
 <p>
-  <a href="#why-edumentorai">Why EduMentorAI</a> •
-  <a href="#features">Features</a> •
-  <a href="#architecture">Architecture</a> •
-  <a href="#tech-stack">Tech Stack</a> •
-  <a href="#quick-start">Quick Start</a> •
-  <a href="#testing">Testing</a> •
-  <a href="#current-status--limitations">Status</a>
+  <a href="#project-overview">Overview</a> ·
+  <a href="#key-features">Features</a> ·
+  <a href="#technology-stack">Tech Stack</a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#installation-and-setup">Setup</a> ·
+  <a href="#environment-variables">Environment</a> ·
+  <a href="#license">License</a>
 </p>
 
 </div>
 
 ---
 
-## Why EduMentorAI?
+## Project Overview
 
-Most AI study tools behave like generic chatbots: they dump a paragraph and move on without checking whether the student actually understands the concept.
+**EduMentorAI** is a full-stack personalized learning platform designed to act like a structured subject tutor rather than a generic chatbot.
 
-**EduMentorAI** is engineered as a structured, stateful learning platform across **CBSE, ICSE, State Board (Classes 1–12), and Independent (`Others`)** learners:
+**Problem it solves:** Students often struggle to get clear, level-appropriate explanations tied to their actual school board, class, textbooks, and preferred language. Generic Q&A tools rarely combine uploaded study materials, structured notes, narrated visual lessons, comprehension checks, and focused revision plans in one place.
 
-- **Curriculum-first onboarding** capturing class, board, state (for State Board), enrolled subjects, and strong/weak focus subjects.
-- **Document-grounded teaching** that processes uploaded PDFs, PPTX, DOCX, TXT, and images locally before using opt-in OCR and 1024-dim `pgvector` RAG with explicit page citations.
-- **Active verification, not passive watching** — interactive checkpoints pause at conceptual boundaries, evaluate answers (EN / Hindi / Hinglish), diagnose probable misconceptions with calibrated confidence, and trigger up to **3 non-repeating recovery strategies**.
-- **Prerequisite-aware roadmaps** powered by a Concept Graph DAG, multi-signal mastery rules (never marking a concept mastered after one easy question), and 4-scenario time management.
+**Intended users:** School students (Classes 1–12 across CBSE, ICSE, and State Boards), students who have completed 12th grade, Engineering students, and independent learners.
 
-> **Transparency Note:** Adaptive behavior in EduMentorAI is driven strictly by persistent student state, misconception evidence, recovery history, and curriculum prerequisites — **LLM weights are NOT retrained**.
+**Educational purpose:** Help learners understand concepts step by step from either their own uploaded study material or any entered topic—through structured notes, narrated animated video lessons in English, Hindi, Hinglish, or Marathi, interactive checkpoints, assessments, mastery tracking, and personalized study roadmaps.
 
----
-
-## Features
-
-| Capability | Status | Details |
-|---|---|---|
-| **Auth, Onboarding & Theme System** | ✅ Implemented & Verified | Signup/login/logout/refresh/forgot-reset password, 4-step Class 1–12 onboarding (1-step skip for `Others`), dynamic subjects (`CBSE`, `ICSE`, `State Board`), System/Light/Dark theme with anti-FOUC. |
-| **Centralized Local Storage (`D:\EduMentorAI\`)** | ✅ Implemented & Verified | `StorageService` / `LocalStorageAdapter` with relative POSIX keys in DB, MIME/extension validation, ownership isolation, and atomic temp writes. Ready for future R2/B2/S3 adapter swap. |
-| **AI Orchestrator & Locked Providers** | ✅ Implemented (see live caveats) | Custom Python orchestrator routing **NVIDIA Nemotron 3 Ultra (`nvidia/nemotron-3-ultra-550b-a55b`)** as primary brain, **Mistral** for OCR/embeddings/RAG, **Groq** for fast auxiliary tasks, with retries, timeouts, and budget guards. |
-| **Document Processing & 1024-dim RAG** | ✅ Implemented & Verified | Local-first extraction (`PyMuPDF`, `pdfplumber`, `python-docx`, `python-pptx`, `Pillow`), opt-in `mistral-ocr-4-1` (`MISTRAL_OCR_ENABLED=false` default), chunk dedup, `mistral-embed` (`Vector(1024)` + HNSW), `document_only` / `general_knowledge` / `hybrid` Q&A with `[Source N]` citations. |
-| **Multilingual Teaching Room** | ✅ Implemented & Verified | Structured 12-section lessons across **Basic Overview**, **For Exam**, and **Topic Mastery** in **English, Hindi (Devanagari), and Hinglish**. |
-| **Local 2D AI Teacher & FFmpeg Videos** | ✅ Implemented & Verified | CPU-friendly 2D rigged avatar (`ananya_2d`, `arjun_2d`, **0 MB GPU VRAM**), `grapheme_vad_viseme` lip-sync, programmatic diagrams/graphs (native `Nirmala.ttc` Devanagari support), **FFmpeg 7.1** 16:9 H.264/AAC MP4 + WebVTT captions, `≤10 min` part splitting, Range streaming (`206`). |
-| **Gemini 3.8 TTS Integration** | 🔒 Gated (Free-Tier Safety) | Supports `gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts` with SHA-256 audio cache, WAV validation, and RPM/RPD guards. Kept **disabled** (`GEMINI_TTS_ENABLED=false`, `GEMINI_TTS_FREE_TIER_CONFIRMED=false`) until per-project free-tier billing is confirmed. |
-| **Interactive Checkpoints & Evaluation** | ✅ Implemented & Verified | Deterministic evaluators (MCQ, True/False, Fill-blank, Single-word, Numerical w/ tolerance, Formula equivalence) + Nemotron / honest EN-HI-Hinglish semantic fallback. |
-| **Misconception Detection & Recovery** | ✅ Implemented & Verified | 9 categories with `high` / `medium` / `low` confidence (clarifying question when low) + 7 non-repeating recovery strategies capped at **3 attempts** before marking `needs_revision`. |
-| **Server-Enforced Assessments** | ✅ Implemented & Verified | Live unlock checks (`403` on bypass), rejects client-supplied marks (`422`), idempotent submissions, concept breakdown, rubric review, and cross-student isolation (`404`). |
-| **Concept Graph & Personalized Roadmap** | ✅ Implemented & Verified | BFS upstream prerequisites, Kahn topological ordering, 6-state anti-false-mastery engine, priority scoring, 4-scenario time planner (`very_limited`, `limited`, `sufficient`, `abundant`), and live Dashboard recommendations. |
-| **Documents Library Page (`/documents`)** | ⏳ Placeholder | Document upload/inspection currently lives inside **Teaching Room**; standalone `/documents` library UI is planned post-Phase 5. |
-| **Cloud Storage Adapters (R2 / B2)** | ⏳ Planned Post-Deploy | Storage interface is ready; local `D:\EduMentorAI\` is active during development. |
+<div align="center">
+  <img src="docs/assets/teaching-studio-preview.png" alt="EduMentorAI Teaching Studio classroom frame with animated teacher and Probability diagram" width="680" />
+</div>
 
 ---
 
-## Architecture
+## Key Features
+
+- **Student Registration & Authentication** — Email/password registration, JWT-based sign-in, password reset endpoints (optional SMTP email delivery), and protected dashboard routes.
+- **Education Profile & Board/Class Selection** — Onboarding flow capturing education level, board, state (for State Board), enrolled subjects, strong/weak subjects, and preferred language.
+- **CBSE, ICSE & State Board Support** — Board- and class-aware curriculum defaults and subject loading (plus post-12th, Engineering, and Other Educational Streams).
+- **Textbook Library (`/learn`)** — Searchable catalogue of official textbook links and syllabus metadata filtered by board, state, class, subject, medium, and academic year, with a chapter reader modal and copyright-safe external links (no unauthorized redistribution of copyrighted PDFs).
+- **Teaching Room (`/teaching-room`)** — Two core learning workflows:
+  - **Upload a Topic** — Upload PDFs (text or scanned), PPTX, DOCX, TXT, or images; extract structure; ask grounded questions; and generate lessons from selected topics.
+  - **Learn a Topic** — Enter a topic, pick class/board/subject/language/teacher/voice, and start generating study notes and a narrated video lesson in parallel.
+- **AI-Generated Study Notes** — Structured lessons containing title, learning objectives, simple and detailed explanations, definitions, formulas, key concepts, step-by-step breakdowns, examples, real-world applications, common mistakes, summary, and suggested next topic. Supports **English**, **Hindi** (Devanagari), **Marathi** (Devanagari), and dual-script **Hinglish**, with strict script validation so Hindi/Marathi requests do not silently fall back to English.
+- **AI-Generated Video Lessons** — Automated teaching script creation, educational diagrams and slides with Devanagari (`Noto Sans Devanagari` + HarfBuzz/Raqm) and Latin/math typography, animated 2D teacher personas, FFmpeg MP4 composition, and separate toggleable WebVTT Closed Captions (`CC`, off by default).
+- **Teacher Voice & Language Selection** — Local self-hosted voices with dynamic language-based filtering, language-specific defaults, automatic replacement of incompatible selections, and backend compatibility validation.
+- **Interactive Video Checkpoints** — Comprehension questions linked to lesson timestamps that pause playback, evaluate answers, show explanations, and resume smoothly.
+- **Ask Questions** — Follow-up Q&A inside lessons (grounded in uploaded documents, general knowledge, or hybrid mode) plus voice input via local speech-to-text.
+- **Assessment & Evaluation (`/assessment`)** — Configurable quizzes (question count and marks per question) with server-side grading, misconception detection, and adaptive recovery guidance.
+- **Topic Mastery (`/mastery`)** — Concept-level mastery status and breakdown based on checkpoint and assessment performance.
+- **Personalized Study Roadmap (`/roadmap`)** — Syllabus-grounded, day-wise study plans generated for either a Class & Subject or a Specific Topic based on the student's chosen duration and daily study hours.
+- **Progress Tracking (`/progress`)** — Consolidated view of completed lessons, generated videos, study activity, and subject/concept performance.
+- **Documents Library (`/documents`)** — Unified library listing uploaded study materials alongside automatically saved generated notes and video lessons (with MP4 download).
+
+<div align="center">
+  <img src="docs/assets/edumentor-demo.gif" alt="EduMentorAI animated teaching lesson demo showing multilingual visual explanations" width="680" />
+</div>
+
+---
+
+## Technology Stack
+
+| Category | Technologies Used |
+|---|---|
+| **Frontend** | Next.js `16.3.4` (App Router, Turbopack), React `19.2.8`, TypeScript `5`, Tailwind CSS `4`, `react-hook-form`, `zod`, `clsx`, `tailwind-merge`, `date-fns` |
+| **Backend** | Python `3.10+` (`3.11-slim` in Docker), FastAPI `0.115.0`, Uvicorn `0.32.0`, Pydantic `2.9.2`, SQLAlchemy `2.0.34` (async), Alembic `1.13.2`, `httpx`, `structlog`, `tenacity` |
+| **Database** | Neon PostgreSQL via `asyncpg`, `pgvector` (`Vector(1024)` embeddings), `aiosqlite` (for lightweight local tests) |
+| **AI & LLM Providers** | NVIDIA API (`nvidia/nemotron-3.5-super-vl-120b-a12b` primary reasoning and lesson/script generation), Groq API (`qwen/qwen3.8-27b` supporting inference) |
+| **Embeddings & RAG** | Jina AI Embeddings (`jina-embeddings-v5-text-small`, 1024 dimensions) and Jina Reranker (`jina-reranker-v3.5`), chunking, hybrid retrieval, and page-level source citations |
+| **Text-to-Speech (TTS)** | Self-hosted local **Mithi v1 Edge** (`Apache-2.0`, 10 voices, 24 kHz WAV), `soundfile`, `safetensors`, `sentencepiece`, `misaki[en]`, `espeakng-loader`, CPU PyTorch `2.14.0` |
+| **Speech-to-Text (STT)** | Self-hosted local **Whisper Small** via `faster-whisper` (INT8 quantization) |
+| **OCR & Document Processing** | PyMuPDF (`pymupdf`), `pdfplumber`, `python-docx`, `python-pptx`, Tesseract OCR (`pytesseract`, `eng+hin`), OpenCV (`opencv-python-headless`), Pillow |
+| **Video Generation & Rendering** | Pillow (with `Raqm` / HarfBuzz + `Noto Sans Devanagari` & `DejaVu Sans`), OpenCV, NumPy, SciPy, FFmpeg (`imageio-ffmpeg` / system `ffmpeg`, auto-detects `h264_nvenc` with `libx264` CPU fallback), WebVTT subtitles |
+| **Infrastructure & Testing** | Docker & Docker Compose, GitHub Actions workflows (`.github/workflows/`), `pytest` / `pytest-asyncio` / `ruff` / `mypy` (backend), `vitest` / Testing Library / Playwright / ESLint (frontend) |
+
+---
+
+## System Architecture
 
 ```mermaid
 flowchart TD
-    Student["Student (Browser / Mobile)"] --> Frontend["Next.js 16 + React 19 + TypeScript + Tailwind v4"]
-    Frontend -->|"JWT Bearer Auth (no DB/API secrets in browser)"| API["FastAPI Backend (/api/v1)"]
+    User["Student Browser (Desktop / Tablet / Mobile)"] --> FE["Next.js 16 Frontend (:3000)"]
+    FE -->|"REST JSON + Bearer JWT"| BE["FastAPI Backend (:8002 in Docker / :8000 local)"]
 
-    subgraph Core["FastAPI Modular Core"]
-        API --> Auth["Phase 1: Auth, Onboarding & Curriculum"]
-        API --> Storage["StorageService (LocalStorageAdapter)"]
-        API --> Orch["Phase 2: AI Orchestrator & RAG"]
-        API --> Media["Phase 3: TTS Guard, 2D Avatar, Visuals & FFmpeg 7.1"]
-        API --> Learn["Phase 4: Checkpoints, Eval, Misconceptions, Recovery & Assessments"]
-        API --> Intel["Phase 5: Concept Graph, Priority, Time Planner & Roadmap"]
+    subgraph Core["FastAPI Backend Services"]
+        BE --> Auth["Auth, Profiles & Curriculum APIs"]
+        BE --> Docs["Document Upload, Local OCR & RAG"]
+        BE --> Notes["Structured Notes Generator"]
+        BE --> Video["Background Video Job Runner"]
+        BE --> Assess["Checkpoints, Assessments, Mastery & Roadmap"]
     end
 
-    Orch --> Nvidia["NVIDIA Nemotron 3 Ultra 550B A55B (Primary Brain)"]
-    Orch --> Mistral["Mistral (mistral-embed 1024-d, opt-in OCR 4.1, Chat)"]
-    Orch --> Groq["Groq (Fast Supporting Tasks)"]
-    Media --> Gemini["Google Gemini TTS (3.8 Flash / Lite — Free-Tier Gated)"]
+    Docs --> Jina["Jina Embeddings v5 & Reranker v3.5"]
+    Notes --> Nvidia["NVIDIA Nemotron 3.5 Super VL 120B"]
+    Video --> Nvidia
+    Video --> LocalAI["Local Mithi TTS • Animated 2D Teacher • Pillow Diagrams • FFmpeg"]
+    Assess --> Nvidia
 
-    Auth & Orch & Media & Learn & Intel --> Neon[("Neon PostgreSQL 18.7 + pgvector 0.8.7\n(Alembic head: 009_phase5_intel)")]
-    Storage --> Disk[("Local File Storage\nD:\\EduMentorAI\\")]
+    Auth & Docs & Notes & Video & Assess --> DB[("Neon PostgreSQL + pgvector")]
+    Docs & Video --> Store[("Local Storage (D:\\EduMentorAI or /app/storage)")]
 ```
 
----
+### How Major Flows Work
 
-## How the Learning Loop Works
-
-```text
-Student Profile & Onboarding
-  → Curriculum / Uploaded Document RAG (1024-d pgvector)
-  → Structured 12-Section Lesson (EN / Hindi / Hinglish)
-  → Optional Script, 2D Avatar Video & Synchronized Captions (≤10 min parts)
-  → Interactive Checkpoints (TEACH → ASK → EVALUATE)
-  → Probabilistic Misconception Detection (high / medium / low confidence)
-  → Adaptive Recovery (7 non-repeating strategies, max 3 attempts)
-  → Unlock-Enforced, Server-Scored Assessment
-  → Unified Multi-Signal Mastery State (6 explicit statuses)
-  → Updated Prerequisite-Aware Learning Roadmap & Dashboard
-```
-
----
-
-## Tech Stack
-
-| Layer | Technologies Actually Used |
-|---|---|
-| **Frontend** | Next.js `16.3.4` (Turbopack), React `19.2.8`, TypeScript, Tailwind CSS v4, Vitest, Testing Library, Playwright |
-| **Backend** | Python `3.10+`, FastAPI `0.141+`, Pydantic v2, SQLAlchemy `2.0` (async), Alembic `1.20+`, `httpx`, `asyncpg`, `aiosqlite` |
-| **Database** | Neon PostgreSQL `18.7` + `pgvector 0.8.7` (HNSW cosine index for `Vector(1024)`) |
-| **AI Providers** | NVIDIA Integrate (`nvidia/nemotron-3-ultra-550b-a55b`), Mistral (`mistral-embed`, `mistral-ocr-4-1`, `mistral-small-latest`), Groq (`llama-3.3-70b-versatile`), Google Gemini (`gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`) |
-| **Documents & RAG** | `PyMuPDF` (`fitz`), `pdfplumber`, `python-docx`, `python-pptx`, `Pillow`, custom boundary-aware chunker + lexical/cosine reranker |
-| **Audio & Video** | `imageio-ffmpeg` (**FFmpeg `7.1-essentials_build`**), Pillow/NumPy 2D rigged avatar renderer, grapheme+VAD viseme lip-sync, WebVTT, native `Nirmala.ttc` Devanagari font |
-| **Storage** | Centralized local filesystem (`D:\EduMentorAI\`) behind `StorageService` (relative POSIX keys; zero binaries in PostgreSQL) |
-| **Tooling** | `pytest`, `pytest-asyncio`, `ruff`, `mypy`, `eslint`, GitHub Actions (`.github/workflows/`) |
-
----
-
-## Screenshots & Demo
-
-No fabricated screenshots are included. To add real captures after launching the app locally, save PNGs under `docs/screenshots/` and link them below:
-
-- `Landing Page` — *placeholder (`docs/screenshots/landing.png`)*
-- `Dashboard` — *placeholder (`docs/screenshots/dashboard.png`)*
-- `Teaching Room` — *placeholder (`docs/screenshots/teaching-room.png`)*
-- `AI Teacher Video & Live 2D Avatar` — *placeholder (`docs/screenshots/ai-teacher.png`)*
-- `Interactive Checkpoints & Recovery` — *placeholder (`docs/screenshots/checkpoints.png`)*
-- `Assessment & Review` — *placeholder (`docs/screenshots/assessment.png`)*
-- `Topic Mastery` — *placeholder (`docs/screenshots/mastery.png`)*
-- `Learning Roadmap` — *placeholder (`docs/screenshots/roadmap.png`)*
+- **Frontend & Backend Communication:** The Next.js frontend calls versioned FastAPI endpoints under `/api/v1/*` using `NEXT_PUBLIC_API_URL` and Bearer JWT tokens. Provider API keys remain strictly on the backend.
+- **Database & Storage:** Relational data, curriculum/textbook metadata, lesson JSON, assessment attempts, and 1024-dim vector chunks are stored in Neon PostgreSQL (`pgvector`). Uploaded files, extracted artifacts, generated audio/diagrams/MP4/WebVTT files, and logs go through `StorageService` (`LocalStorageAdapter`).
+- **AI Orchestration:** Centralized orchestration routes reasoning, lesson planning, script creation, and roadmap generation to NVIDIA Nemotron, supporting tasks to Groq, and embeddings/reranking to Jina AI, with timeouts, retry limits, and safe error classification.
+- **Document Processing:** Uploaded PDFs, slides, DOCX, TXT, and images are validated, saved via `StorageService`, parsed with PyMuPDF (falling back to local Tesseract OCR for scanned PDFs/images), split into structured sections and overlapping chunks, embedded via Jina, and stored in `pgvector`.
+- **Notes Generation:** `generate_lesson` builds profile- and language-aware prompts (English, Hindi, Marathi, or Hinglish), enforces Devanagari script presence for Indic selections (retrying once on truncation or language mismatch), persists the validated `StructuredLesson` in PostgreSQL, and surfaces it immediately in the Teaching Room and Documents Library.
+- **Video Lesson Generation:** Runs asynchronously as a background job (`202 Accepted`) in parallel with Notes generation. Generates a concise script and milestone checkpoints, synthesizes narration with local Mithi TTS (using language-aware text normalization and voice validation), renders localized diagrams and animated 2D teacher frames, composes 16:9 H.264/AAC MP4 with FFmpeg, and saves a separate WebVTT subtitle track.
+- **Assessment & Learning Progress:** Checkpoints and quizzes are graded server-side, feeding misconception analysis, adaptive recovery hints, concept mastery status, progress metrics, and study roadmap planning.
 
 ---
 
@@ -148,172 +129,207 @@ No fabricated screenshots are included. To add real captures after launching the
 ```text
 EduMentor-AI/
 ├── backend/
-│   ├── alembic/versions/            # 001..009 additive migration chain
+│   ├── alembic/              # Database schema migrations
 │   ├── app/
-│   │   ├── ai/
-│   │   │   ├── avatar/              # 2D avatar personas, renderer & viseme lip-sync
-│   │   │   ├── documents/           # Local-first parser, classifier, structure, chunker
-│   │   │   ├── intelligence/        # Concept Graph, priority engine & roadmap builder
-│   │   │   ├── learning/            # Evaluator, misconceptions, recovery, assessments, state
-│   │   │   ├── orchestrator/        # Central orchestrator, router, registry, usage tracker
-│   │   │   ├── providers/           # NVIDIA, Mistral, Groq provider adapters
-│   │   │   ├── rag/                 # 1024-d embeddings, pgvector store, reranker, citations
-│   │   │   ├── teaching/            # Student context, 12-section lesson planner/generator
-│   │   │   ├── tts/                 # Gemini 3.8 TTS, free-tier guard, cache, validator
-│   │   │   ├── video/               # Script builder, FFmpeg 7.1 composer, WebVTT, jobs
-│   │   │   └── visuals/             # Subject-aware slides, formulas, flowcharts, graphs
-│   │   ├── api/v1/                  # Auth, students, curriculum, files, teaching, media, learning, assessments, intelligence, health
-│   │   ├── core/                    # Settings, JWT/bcrypt security, logging
-│   │   ├── db/models/               # Portable SQLAlchemy 2.0 models (53 live tables on Neon)
-│   │   ├── schemas/                 # Strict Pydantic v2 contracts
-│   │   └── services/                # Auth, Curriculum & StorageService (LocalStorageAdapter)
-│   └── tests/                       # 51 unit + integration tests (phases 1–5 + storage)
+│   │   ├── ai/               # Providers, orchestrator, RAG, OCR, TTS, STT, avatar, visuals & video
+│   │   ├── api/v1/           # Versioned FastAPI route modules
+│   │   ├── core/             # Configuration, security & structured logging
+│   │   ├── db/               # SQLAlchemy models, connection & repositories
+│   │   ├── schemas/          # Pydantic request/response contracts
+│   │   └── services/         # StorageService abstraction, textbook registry & curriculum
+│   ├── scripts/              # Seeding and utility scripts
+│   ├── tests/                # Unit and integration test suites
+│   └── Dockerfile            # Backend container image (includes FFmpeg, Tesseract & Noto Devanagari fonts)
 ├── frontend/
-│   └── src/
-│       ├── app/                     # Landing, (auth), onboarding, (dashboard) routes (19/19)
-│       ├── components/              # UI primitives, Sidebar, MediaTeacherPanel, InteractiveCheckpoints
-│       ├── lib/                     # Typed API clients, auth & theme context, hooks
-│       └── __tests__/               # 27 Vitest unit/component tests
-├── docs/                            # Phase 1–5 audits, architecture docs & completion reports
-├── .env.example                     # Safe environment variable template (zero secrets)
-├── docker-compose.yml
+│   ├── src/
+│   │   ├── app/              # Next.js App Router pages ((auth), (dashboard), onboarding)
+│   │   ├── components/       # UI primitives, Teaching Room, Learn, Documents, Roadmap & layout
+│   │   ├── lib/              # Typed API clients, auth/theme context & helpers
+│   │   └── __tests__/        # Vitest component & integration tests
+│   ├── e2e/                  # Playwright end-to-end tests
+│   └── Dockerfile            # Frontend production container image
+├── config/                   # YAML default settings and subject definitions
+├── docs/
+│   └── assets/               # Application preview screenshot and animated demo GIF
+├── scripts/                  # Setup, model download, migration & health-check scripts
+├── docker-compose.yml        # Default CPU Docker Compose stack
+├── docker-compose.gpu.yml    # Optional GPU override file
+├── .env.example              # Environment variable template (placeholders only)
 └── README.md
 ```
 
 ---
 
-## Quick Start
+## Installation and Setup
 
 ### Prerequisites
-- Python **3.10+** (verified on `3.10.11`)
-- Node.js **20+** & npm
-- A **Neon PostgreSQL** database (with `pgvector` support)
-- Windows `D:\EduMentorAI\` directory (or set `LOCAL_STORAGE_ROOT` to your preferred non-repo drive)
 
-### 1. Configure Environment Variables
+- **Docker Desktop** (recommended for containerized setup), **or**
+- **Python 3.10+**, **Node.js 20+**, **FFmpeg**, and **Tesseract OCR** (`eng` + `hin`) for local execution.
+- A **Neon PostgreSQL** database with the `pgvector` extension enabled.
+- API keys for NVIDIA and Jina AI (Groq optional).
+- Local model weights for **Mithi v1 Edge TTS** and **Whisper Small INT8 STT** placed in your `MODEL_CACHE_DIR` (see `scripts/download_models.py`).
 
-Copy `.env.example` to `.env` in the repository root and fill in your values locally (**never commit `.env`**):
+### 1. Clone the Repository
+
+```bash
+git clone <your-repository-url>
+cd EduMentor-AI
+```
+
+### 2. Configure Environment Files
+
+Copy the templates and fill in your local values (never commit real secrets):
 
 ```bash
 cp .env.example .env
+cp frontend/.env.example frontend/.env.local
 ```
 
-Generate a strong `JWT_SECRET` locally:
+- When running with **Docker Compose**, set `NEXT_PUBLIC_API_URL=http://localhost:8002` in `frontend/.env.local`.
+- When running **locally without Docker**, set `NEXT_PUBLIC_API_URL=http://localhost:8000`.
+- For Windows local storage/models, ensure directories exist (default `D:\EduMentorAI` and `D:\EduMentorAI\models`). In `docker-compose.yml`, set `MODEL_CACHE_HOST_DIR` and `STORAGE_HOST_DIR` in `.env` if you store them outside `./models` and `./storage`.
+
+### 3. Option A — Start with Docker Compose (Recommended)
 
 ```bash
-python -c "import secrets; print(secrets.token_hex(32))"
+docker compose up -d --build
 ```
 
-### 2. Backend Setup & Migrations
+Stop containers (preserving volumes, images, and host storage):
+
+```bash
+docker compose down
+```
+
+### 4. Option B — Start Locally Without Docker
+
+**Backend:**
 
 ```bash
 cd backend
-python -m venv venv
-# Windows PowerShell:
-.\venv\Scripts\Activate.ps1
-# Linux/macOS:
-# source venv/bin/activate
-
+python -m venv .venv
+.venv\Scripts\activate      # Windows (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
 alembic upgrade head
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --port 8000
 ```
 
-- Health check: `http://localhost:8000/api/v1/health`
-- Interactive OpenAPI docs: `http://localhost:8000/docs`
-
-### 3. Frontend Setup
+**Frontend:**
 
 ```bash
 cd frontend
-npm install
-# Create frontend/.env.local with:
-# NEXT_PUBLIC_API_URL=http://localhost:8000
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+*(Optional)* Seed the textbook catalogue after migrations:
+
+```bash
+cd backend
+python -m scripts.seed_textbooks
+```
+
+### 5. Access the Application & Health Check
+
+| Service | Docker Compose | Local Dev |
+|---|---|---|
+| Frontend | `http://localhost:3000` | `http://localhost:3000` |
+| Backend API Docs (Swagger) | `http://localhost:8002/docs` | `http://localhost:8000/docs` |
+| Health Check | `http://localhost:8002/api/v1/health` | `http://localhost:8000/api/v1/health` |
 
 ---
 
 ## Environment Variables
 
-> External AI APIs may incur charges depending on your provider plan, account credits, and quota. EduMentorAI keeps paid OCR (`MISTRAL_OCR_ENABLED=false`) and unverified TTS (`GEMINI_TTS_ENABLED=false`) **off by default**.
+Based on `.env.example` and `frontend/.env.example` (do not commit real credentials):
 
-| Variable | Required | Default | Purpose |
-|---|---|---|---|
-| `DATABASE_URL` | **Yes** | — | Neon pooled PostgreSQL URL (app runtime) |
-| `DATABASE_URL_UNPOOLED` | **Yes** (for Alembic) | — | Neon direct PostgreSQL URL (migrations) |
-| `JWT_SECRET` | **Yes** | — | Signing key (min 32 chars) |
-| `STORAGE_BACKEND` | No | `local` | Active storage adapter |
-| `LOCAL_STORAGE_ROOT` | No | `D:\EduMentorAI` | Centralized storage root outside source code |
-| `NVIDIA_API_KEY` | Live lessons/eval | — | Locked `nvidia/nemotron-3-ultra-550b-a55b` |
-| `MISTRAL_API_KEY` | Live RAG/OCR | — | `mistral-embed` (`1024`-d), opt-in `mistral-ocr-4-1` |
-| `MISTRAL_OCR_ENABLED` | No | `false` | Safety flag preventing automatic paid OCR |
-| `GROQ_API_KEY` | Optional | — | Fast supporting tasks (`llama-3.3-70b-versatile`) |
-| `GEMINI_API_KEY` | Optional | — | Gemini 3.8 TTS |
-| `GEMINI_TTS_ENABLED` | No | `false` | Disabled until free-tier quota is confirmed |
-| `GEMINI_TTS_FREE_TIER_ONLY` | No | `true` | Blocks paid-only operation |
-| `GEMINI_TTS_FREE_TIER_CONFIRMED` | No | `false` | Explicit owner confirmation gate |
-| `GEMINI_TTS_AUTO_PAID_FALLBACK` | No | `false` | Never auto-switches to paid tier |
-| `NEXT_PUBLIC_API_URL` | **Yes** (`frontend/.env.local`) | `http://localhost:8000` | Backend base URL |
+### Core & Database
+| Variable | Purpose |
+|---|---|
+| `APP_NAME`, `APP_ENV`, `DEBUG` | Application identity, environment (`development`/`production`), and debug flag. |
+| `API_HOST`, `API_PORT`, `FRONTEND_URL` | FastAPI bind address/port and allowed frontend origin. |
+| `BACKEND_PORT`, `FRONTEND_PORT` | Optional host port overrides in `docker-compose.yml` (defaults: `8002` / `3000`). |
+| `DATABASE_URL` | Neon PostgreSQL connection string (`postgresql+asyncpg://...`). |
+| `JWT_SECRET`, `JWT_ALGORITHM` | Signing secret and algorithm (`HS256`) for auth tokens. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `RESET_TOKEN_EXPIRE_MINUTES` | Token expiration lifetimes. |
+| `NEXT_PUBLIC_API_URL` | Backend base URL used by the Next.js frontend (`frontend/.env.local`). |
 
----
+### AI, Embeddings & RAG
+| Variable | Purpose |
+|---|---|
+| `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `NVIDIA_MODEL` | Primary reasoning, lesson, script, and roadmap model (`nvidia/nemotron-3.5-super-vl-120b-a12b`). |
+| `JINA_API_KEY`, `JINA_BASE_URL` | Authentication and endpoint for Jina embeddings and reranking. |
+| `JINA_EMBEDDING_MODEL`, `JINA_EMBEDDING_DIM` | Embedding model (`jina-embeddings-v5-text-small`) and dimension (`1024`). |
+| `JINA_RERANKER_MODEL`, `JINA_RERANKER_ENABLED`, `JINA_RERANKER_CANDIDATE_LIMIT` | Reranker configuration for document retrieval. |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Optional supporting inference provider (`qwen/qwen3.8-27b`). |
+| `AI_REQUEST_TIMEOUT_SECONDS`, `AI_MAX_RETRIES`, `AI_MAX_DAILY_REQUESTS`, `AI_MAX_ESTIMATED_DAILY_COST_USD` | Timeout, retry, and daily budget guardrails. |
+| `RAG_CHUNK_SIZE_TOKENS`, `RAG_CHUNK_OVERLAP_TOKENS`, `RAG_TOP_K`, `RAG_SIMILARITY_THRESHOLD` | Document chunking and retrieval tuning parameters. |
 
-## Testing
+### Local Voice, OCR & Video
+| Variable | Purpose |
+|---|---|
+| `TTS_PROVIDER`, `TTS_MODEL`, `TTS_DEVICE`, `TTS_THREADS`, `TTS_DEFAULT_VOICE`, `TTS_MAX_SEGMENT_CHARS` | Local Mithi v1 Edge TTS settings (`cpu` by default). |
+| `STT_PROVIDER`, `STT_MODEL`, `STT_DEVICE`, `STT_COMPUTE_TYPE`, `STT_MAX_AUDIO_SECONDS`, `STT_MAX_UPLOAD_MB` | Local `faster-whisper` Small INT8 STT settings. |
+| `MODEL_CACHE_DIR` | Directory containing local TTS/STT model weights (`/app/models` in Docker, `D:\EduMentorAI\models` on Windows). |
+| `MODEL_CACHE_HOST_DIR`, `STORAGE_HOST_DIR` | Host paths mounted into Docker containers by `docker-compose.yml`. |
+| `OCR_PROVIDER`, `OCR_ENGINE`, `LOCAL_OCR_ENABLED`, `OCR_LANGUAGES`, `OCR_MAX_PAGES`, `OCR_PAGE_TIMEOUT_SECONDS`, `OCR_MIN_CONFIDENCE`, `OCR_RENDER_DPI` | Local Tesseract OCR settings (`eng+hin`). |
+| `VIDEO_WIDTH`, `VIDEO_HEIGHT`, `VIDEO_FPS`, `VIDEO_MAX_SEGMENT_SECONDS`, `AVATAR_DEFAULT_ID`, `FFMPEG_PATH` | Video resolution, frame rate, max part length, default avatar, and FFmpeg path. |
 
-```bash
-# Backend (51 unit + integration tests across Phases 1–5 + storage)
-cd backend
-python -m pytest tests/unit/test_phase1_config.py tests/unit/test_phase2_orchestrator_and_docs.py tests/unit/test_phase3_tts_and_avatar.py tests/unit/test_phase4_learning_engines.py tests/unit/test_phase5_intelligence.py tests/integration/test_phase1_api.py tests/integration/test_local_storage.py tests/integration/test_phase2_teaching_api.py tests/integration/test_phase3_media_api.py tests/integration/test_phase4_api.py tests/integration/test_phase5_api.py -v
-
-# Backend lint
-python -m ruff check app/ai app/api/v1 app/schemas app/db/models app/core
-
-# Frontend (27 Vitest tests + TypeScript + ESLint + production build)
-cd ../frontend
-npm run test:run
-npx tsc --noEmit
-npm run lint
-npm run build
-```
-
----
-
-## Security
-
-- JWT authentication with hashed refresh tokens & single-use hashed password reset tokens.
-- Owner-isolated database queries on every document, audio/video asset, checkpoint, assessment, recovery session, mastery record, and roadmap (`401` unauthenticated, `404` cross-student).
-- Server-enforced assessment unlock checks (`403`) and strict `extra="forbid"` rejection of client-supplied scores (`422`).
-- Zero database credentials, API keys, or raw local filesystem paths exposed to the frontend; `.env` and `.env.local` are gitignored.
-- Executable uploads blocked, MIME/extension validated, and path traversal rejected inside `LocalStorageAdapter`.
+### Storage, Language & Optional Services
+| Variable | Purpose |
+|---|---|
+| `STORAGE_BACKEND`, `LOCAL_STORAGE_ROOT`, `MAX_UPLOAD_SIZE_MB` | Centralized file storage backend (`local`), root directory, and upload size limit. |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT` | Placeholders for future Cloudflare R2 storage (unused while `STORAGE_BACKEND=local`). |
+| `DEFAULT_LANGUAGE`, `SUPPORTED_LANGUAGES` | Default and supported teaching languages (`en`, `hi`, `hinglish`, `mr`). |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_USE_TLS`, `SMTP_USE_SSL` | Optional SMTP settings for password-reset email delivery. |
+| `REDIS_URL` | Optional Redis URL for shared rate limiting across multiple workers. |
 
 ---
 
-## Current Status & Limitations
+## Storage and Database
 
-- **All 5 development phases implemented & verified offline** (`51/51` backend tests, `27/27` frontend tests, `tsc`, `eslint`, `ruff`, `next build` on `19/19` routes).
-- **Live Neon PostgreSQL `18.7` (`pgvector 0.8.7`)** migrated to **`009_phase5_intel (head)`** and verified with live health, curriculum, signup/onboarding (`education_level='others'`), and 1024-dim cosine similarity checks.
-- **External provider status as of 2026-12-28:**
-  - `Mistral` (`mistral-embed`): **Live `HTTP 200`, 1024-d verified**. (`mistral-small-latest` hit free-tier `429`.)
-  - `NVIDIA` (`nvidia/nemotron-3-ultra-550b-a55b`): Key authenticates (`200` on `/models`), serverless inference returned **`HTTP 404`** for current account — deterministic fallbacks run cleanly until account access is enabled.
-  - `Groq` (`llama-3.3-70b-versatile`): Key authenticates (`200` on `/models`), model returned **`HTTP 404`** on current account catalog.
-  - `Gemini TTS` (`gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts`): Both visible on `GET /v1beta/models` (`200`). Kept **disabled** (`GEMINI_TTS_ENABLED=false`, `GEMINI_TTS_FREE_TIER_CONFIRMED=false`) because Google Cloud TTS lists free usage as `Not available` while Google AI Studio docs mention project-limited free usage.
-- **Not yet production-ready:** Requires credential rotation (if keys were shared during setup), live Nemotron/Groq/TTS account resolution, rate limiting / production observability, standalone `/documents` library page, and post-deployment cloud object storage (R2/B2/S3).
+- **Neon PostgreSQL:** Primary relational store for users, student profiles, curriculum records, textbook metadata, uploaded document metadata, lessons, messages, media jobs, assessments, mastery state, and study roadmaps. Schema changes are managed with Alembic (`backend/alembic/`).
+- **pgvector:** Used to store and similarity-search 1024-dimensional Jina embeddings for document chunks powering RAG retrieval and page-cited Q&A.
+- **Local Storage:** All file operations go through `StorageService` (`LocalStorageAdapter`), rooted at `LOCAL_STORAGE_ROOT` (`D:\EduMentorAI` on Windows, mounted as `/app/storage` in Docker). Subdirectories organize `uploads/`, `generated/` (`audio`, `diagrams`, `videos`, `reports`), `processing/`, `avatars/`, `exports/`, `logs/`, and `backups/`.
+- **Local Model Cache:** Self-hosted voice models live under `MODEL_CACHE_DIR` (`tts/mithi-v1-edge` and `stt/whisper-small`) and are mounted read-only into the backend container so images remain compact and offline-capable once downloaded.
+- **Backups & Persistence:** Back up your Neon database branch regularly and snapshot `LOCAL_STORAGE_ROOT` separately, since uploaded files and generated MP4/WAV assets are stored on local disk rather than inside PostgreSQL.
 
 ---
 
-## Documentation Index
+## Supported Education
 
-- **Phase Reports:** [Phase 1](docs/PHASE_1_COMPLETION_REPORT.md) • [Phase 2](docs/PHASE_2_COMPLETION_REPORT.md) • [Phase 3](docs/PHASE_3_COMPLETION_REPORT.md) • [Phase 4](docs/PHASE_4_COMPLETION_REPORT.md) • [Phase 5](docs/PHASE_5_COMPLETION.md)
-- **Architecture:** [Final Architecture](docs/FINAL_ARCHITECTURE.md) • [AI Orchestrator](docs/AI_ORCHESTRATOR_ARCHITECTURE.md) • [RAG Pipeline](docs/RAG_PIPELINE.md) • [Document Processing](docs/DOCUMENT_PROCESSING.md) • [TTS](docs/TTS_ARCHITECTURE.md) • [Gemini Free-Tier Safety](docs/GEMINI_TTS_USAGE.md) • [Avatar & Lip-Sync](docs/AVATAR_ARCHITECTURE.md) • [Video Pipeline](docs/VIDEO_GENERATION_PIPELINE.md) • [Media Storage](docs/MEDIA_STORAGE.md) • [Interactive Learning](docs/INTERACTIVE_LEARNING_ARCHITECTURE.md) • [Answer Evaluation](docs/ANSWER_EVALUATION_ENGINE.md) • [Misconceptions](docs/MISCONCEPTION_DETECTION.md) • [Adaptive Recovery](docs/ADAPTIVE_RECOVERY_ENGINE.md) • [Assessments](docs/ASSESSMENT_SYSTEM.md) • [Concept Graph](docs/CONCEPT_GRAPH.md) • [Learning Intelligence](docs/LEARNING_INTELLIGENCE.md) • [Roadmap Engine](docs/ROADMAP_ENGINE.md)
+- **School Boards:** **CBSE**, **ICSE**, and **State Board** (with state selection).
+- **Classes:** **Classes 1–12** with subject filtering.
+- **Further & Other Paths:** **12th Completed**, **Engineering**, and **Other Educational Streams**.
+- **Textbook Library Coverage:** Verified catalogue metadata currently covers **CBSE** (NCERT portal links), **ICSE** (official portal/publisher metadata), and **Maharashtra State Board** (Balbharati). Other state boards appear transparently as registry entries until their catalogues are integrated and verified.
+- **Teaching Languages:** **English (`en`)**, **Hindi (`hi`)**, **Hinglish (`hinglish`)**, and **Marathi (`mr`)** — with local TTS defaults (`ahana` for Hindi, `charvi` for Hinglish and English, `vaidehi` for Marathi) and all 10 bundled Mithi voices verified across Hindi, Marathi, and English.
+
+---
+
+## Troubleshooting
+
+- **Frontend cannot reach backend API:** Verify `NEXT_PUBLIC_API_URL` matches the running backend port (`http://localhost:8002` with Docker Compose vs `http://localhost:8000` when running `uvicorn` directly). Rebuild the frontend image after changing `NEXT_PUBLIC_*` build args.
+- **Port already in use (`3000`, `8000`, `8002`):** Stop duplicate local servers or override `BACKEND_PORT` / `FRONTEND_PORT` in `.env` before running `docker compose up -d`.
+- **Devanagari text appears as boxes (`□□□`) in generated videos:** Ensure the backend container was built with the current `backend/Dockerfile`, which installs `fontconfig` and `fonts-noto-core` (Noto Sans/Serif Devanagari) alongside `DejaVu Sans` for Latin/math/arrow glyphs and Pillow Raqm/HarfBuzz shaping.
+- **`tts_local` or `stt_local` reports `NOT_CONFIGURED` in `/api/v1/health`:** Verify `MODEL_CACHE_DIR` (or `MODEL_CACHE_HOST_DIR` for Docker) points to the directory containing `tts/mithi-v1-edge` and `stt/whisper-small` downloaded via `scripts/download_models.py`.
+- **`HTTP 400` on voice selection:** The API validates `(language, voice_id)` compatibility; omit `voice_id` to use the language's default or pick one returned by `GET /api/v1/teaching/tts/voices?language=<code>`.
+- **Neon PostgreSQL SSL errors:** The backend normalizes `sslmode` / `channel_binding` query parameters for `asyncpg` automatically, including Neon `-pooler` endpoints. Confirm `DATABASE_URL` is valid and `pgvector` is enabled on the database.
+- **First local video/audio request feels slow:** Local Mithi TTS and Whisper run on CPU inside the default Docker container; subsequent requests reuse the loaded model and cached WAV files.
+
+---
+
+## Security and Privacy
+
+- **Secrets Management:** Never commit `.env`, `.env.local`, API keys, database credentials, or JWT secrets. `.gitignore` excludes environment files, logs, caches, and generated media artifacts.
+- **Authentication & Ownership:** All student data, documents, lessons, media files, and assessments require valid JWT authentication and enforce per-user ownership checks on the backend.
+- **Client Isolation:** External AI provider credentials and database URLs are never exposed to the browser or bundled into frontend assets.
+- **Local-First Voice & OCR:** Speech synthesis, speech transcription, and OCR run locally with zero third-party audio or OCR cloud APIs.
+- **Copyright Compliance:** Copyrighted textbooks (such as NCERT PDFs) are linked to their official portals instead of being rehosted or redistributed.
+- **Credential Rotation:** If deploying publicly or sharing a fork, rotate all development API keys, `JWT_SECRET`, and database credentials beforehand.
 
 ---
 
 ## License
 
-A `LICENSE` file exists at the repository root but is currently empty. Please choose and populate a license (e.g., MIT or Apache-2.0) before public distribution.
-
-## Acknowledgements
-
-Built with FastAPI, Next.js, React, Tailwind CSS, SQLAlchemy, Alembic, Neon PostgreSQL, `pgvector`, FFmpeg (`imageio-ffmpeg`), PyMuPDF, Pillow, NVIDIA Integrate, Mistral AI, Groq, and Google Gemini API.
+No formal open-source license has been established for this repository yet (the root `LICENSE` file is currently empty/placeholder). Contact the repository owner before reusing, redistributing, or publishing under commercial or open-source terms.

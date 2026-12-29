@@ -68,8 +68,8 @@ export default function SelectableCard({
         ${sizeClasses[size]}
         ${
           selected
-            ? "border-primary-500 bg-primary-50 shadow-md shadow-primary-500/10 ring-1 ring-primary-500/20"
-            : "border-surface-200 bg-white hover:border-surface-300 hover:shadow-sm"
+            ? "border-[#d4af37] bg-amber-50/70 dark:bg-[#d4af37]/10 shadow-[0_0_20px_rgba(212,175,55,0.1)]"
+            : "border-surface-200 dark:border-white/[0.1] bg-white dark:bg-white/[0.03] hover:border-[#d4af37]/40 hover:shadow-sm"
         }
         ${
           disabled
@@ -94,13 +94,13 @@ export default function SelectableCard({
           <span
             className={`
               block font-medium transition-colors duration-200
-              ${selected ? "text-primary-700" : "text-surface-800"}
+              ${selected ? "text-[#8f6f12] dark:text-[#f3d678]" : "text-surface-800 dark:text-white"}
             `}
           >
             {label}
           </span>
           {description && (
-            <span className="block mt-0.5 text-sm text-surface-500 truncate">
+            <span className="block mt-0.5 text-sm text-surface-500 dark:text-slate-400 truncate">
               {description}
             </span>
           )}
@@ -112,13 +112,13 @@ export default function SelectableCard({
             flex items-center justify-center transition-all duration-200
             ${
               selected
-                ? "border-primary-500 bg-primary-500"
-                : "border-surface-300 group-hover:border-surface-400"
+                ? "border-[#d4af37] bg-[#d4af37]"
+                : "border-surface-300 dark:border-white/25 group-hover:border-[#d4af37]/60"
             }
           `}
         >
           {selected && (
-            <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+            <svg className="w-3 h-3 text-[#0a0a0b]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
             </svg>
           )}

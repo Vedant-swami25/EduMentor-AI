@@ -26,14 +26,14 @@ export default function LoadingSpinner({
         <div
           className={`
             ${sizeClasses[size]}
-            rounded-full border-[3px] border-surface-200
+            rounded-full border-[3px] border-surface-200 dark:border-white/10
           `}
         />
         <div
           className={`
             absolute inset-0
             ${sizeClasses[size]}
-            rounded-full border-[3px] border-transparent border-t-primary-500
+            rounded-full border-[3px] border-transparent border-t-[#d4af37]
             animate-spin
           `}
         />

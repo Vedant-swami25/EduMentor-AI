@@ -121,7 +121,8 @@ async def test_phase4_full_adaptive_loop_security_and_assessments(
             "assessment_type": "final_topic",
             "difficulty": "medium",
             "lesson_id": lesson_id,
-            "question_count": 3,
+            "question_count": 5,
+            "marks_per_question": 2,
         },
     )
     assert ares.status_code == 201, ares.text

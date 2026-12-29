@@ -10,9 +10,32 @@ from app.db.repositories.student_profiles import StudentProfileRepository
 from app.services.curriculum.service import CurriculumService
 
 LANGUAGE_NAMES = {
-    "en": "English",
-    "hi": "Hindi (Devanagari script; keep technical scientific/computing terms clear)",
-    "hinglish": "Hinglish (natural mix of Hindi and English; keep technical terms in English)",
+    "en": "English (natural academic English script and terminology).",
+    "hi": (
+        "Hindi in Devanagari script (हिन्दी). ALL fields — lesson_title, learning_objectives, "
+        "prerequisite_knowledge, introduction, simple_explanation, detailed_explanation, definitions, "
+        "examples, real_world_applications, common_mistakes, important_points, "
+        "knowledge_check_questions, summary, and suggested_next_topic — MUST be written in natural "
+        "Hindi using Devanagari script. Keep only standard technical/academic terms and universal "
+        "formulas/symbols in English where appropriate. Do NOT write Hindi in Roman letters and do "
+        "NOT write the notes in English."
+    ),
+    "mr": (
+        "Marathi in Devanagari script (मराठी). ALL fields — lesson_title, learning_objectives, "
+        "prerequisite_knowledge, introduction, simple_explanation, detailed_explanation, definitions, "
+        "examples, real_world_applications, common_mistakes, important_points, "
+        "knowledge_check_questions, summary, and suggested_next_topic — MUST be written in natural "
+        "Marathi using Devanagari script (e.g., 'प्रकाशसंश्लेषण म्हणजे काय?', 'उदाहरणार्थ', "
+        "'थोडक्यात सारांश'). Do NOT generate Hindi instead of Marathi, do NOT write Marathi in "
+        "Roman letters, and do NOT write the notes in English. Keep only standard technical/academic "
+        "terms and universal formulas/symbols in English where appropriate."
+    ),
+    "hinglish": (
+        "Hinglish using dual script: write ALL Hindi expressions, grammar, headings, and sentence "
+        "flow in Devanagari script (हिन्दी), and keep standard English technical/academic terms in "
+        "English script (e.g., 'अब हम समझते हैं कि photosynthesis का process कैसे काम करता है।'). "
+        "Do NOT write Hindi words in Roman/English letters and do NOT write purely in English."
+    ),
 }
 
 

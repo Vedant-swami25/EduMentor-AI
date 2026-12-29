@@ -18,6 +18,11 @@ export interface Checkpoint {
   difficulty: string;
   max_marks: number;
   required: boolean;
+  answered?: boolean;
+  latest_answer?: string | null;
+  correctness_status?: string | null;
+  feedback?: string | null;
+  correct_explanation?: string | null;
 }
 
 export interface RecoveryAttemptView {
@@ -192,6 +197,7 @@ export async function submitCheckpointAnswer(payload: {
   checkpoint_id: string;
   answer_text: string;
   language: string;
+  prevent_duplicate?: boolean;
 }): Promise<CheckpointSubmitResult> {
   return apiClient.post<CheckpointSubmitResult>("/api/v1/learning/responses", payload);
 }
@@ -225,6 +231,7 @@ export async function createAssessment(payload: {
   assessment_type: string;
   difficulty: string;
   question_count: number;
+  marks_per_question?: number;
   time_limit_minutes?: number | null;
   language?: string;
 }): Promise<AssessmentRecord> {

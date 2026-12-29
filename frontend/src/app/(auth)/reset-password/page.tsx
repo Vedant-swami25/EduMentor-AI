@@ -1,7 +1,7 @@
 "use client";
 
 /* ============================================
-   EduMentorAI — Reset Password Page
+   EduMentorAI — Reset Password Page (Golden + Black Luxury)
    ============================================ */
 
 import { Suspense, useState, type FormEvent } from "react";
@@ -62,7 +62,7 @@ function ResetPasswordForm() {
         setErrors({
           general:
             error.statusCode === 400 || error.statusCode === 401
-              ? "Invalid or expired reset token. Please request a new one."
+              ? "Invalid or expired reset link. Please request a new one."
               : error.message,
         });
       } else {
@@ -76,25 +76,26 @@ function ResetPasswordForm() {
   if (!token) {
     return (
       <>
-        <h1 className="text-2xl font-bold text-surface-900 dark:text-white mb-1">
+        <h1 className="font-serif text-3xl font-semibold text-surface-900 dark:text-white tracking-tight mb-1.5">
           Reset Password
         </h1>
-        <p className="text-sm text-surface-500 dark:text-surface-400 mb-6">
-          Invalid or missing reset token
+        <p className="text-sm text-surface-500 dark:text-slate-400 mb-6">
+          This reset link is missing or incomplete
         </p>
-        <div className="p-4 rounded-xl bg-danger-50 dark:bg-danger-950/60 border border-danger-200 dark:border-danger-600/40 text-sm text-danger-600 dark:text-danger-400">
-          The password reset link is missing a valid token. Please request a new one.
+        <div className="p-4 rounded-2xl bg-danger-50 dark:bg-danger-950/50 border border-danger-200 dark:border-danger-500/35 text-sm text-danger-600 dark:text-danger-300">
+          Please request a new password reset email to continue.
         </div>
         <Button
           variant="primary"
           fullWidth
-          className="mt-4"
+          size="lg"
+          className="shimmer-btn rounded-full mt-5"
           onClick={() => router.push("/forgot-password")}
         >
-          Request New Reset Token
+          Request New Link
         </Button>
-        <p className="mt-6 text-center text-sm text-surface-500 dark:text-surface-400">
-          <Link href="/login" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">
+        <p className="mt-6 text-center text-sm text-surface-500 dark:text-slate-400">
+          <Link href="/login" className="font-semibold text-[#9c7a16] dark:text-[#f3d678] hover:underline">
             Back to Sign In
           </Link>
         </p>
@@ -104,23 +105,25 @@ function ResetPasswordForm() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-surface-900 dark:text-white mb-1">
-        Create New Password
-      </h1>
-      <p className="text-sm text-surface-500 dark:text-surface-400 mb-6">
-        Enter a strong new password for your account
-      </p>
+      <div className="mb-7">
+        <h1 className="font-serif text-3xl font-semibold text-surface-900 dark:text-white tracking-tight">
+          Create New Password
+        </h1>
+        <p className="text-sm text-surface-500 dark:text-slate-400 mt-1.5">
+          Enter a strong new password for your account
+        </p>
+      </div>
 
       {errors.general && (
         <div
-          className="mb-4 p-3 rounded-xl bg-danger-50 dark:bg-danger-950/60 border border-danger-200 dark:border-danger-600/40 text-sm text-danger-600 dark:text-danger-400"
+          className="mb-5 p-3.5 rounded-xl bg-danger-50 dark:bg-danger-950/50 border border-danger-200 dark:border-danger-500/35 text-sm text-danger-600 dark:text-danger-300"
           role="alert"
         >
           {errors.general}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
         <Input
           id="reset-password"
           label="New Password"
@@ -148,16 +151,22 @@ function ResetPasswordForm() {
           error={errors.confirmPassword}
           disabled={isLoading}
         />
-        <Button type="submit" fullWidth size="lg" isLoading={isLoading}>
+        <Button
+          type="submit"
+          fullWidth
+          size="lg"
+          isLoading={isLoading}
+          className="shimmer-btn rounded-full mt-1"
+        >
           Reset Password
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-surface-500 dark:text-surface-400">
-        <Link href="/login" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">
+      <div className="mt-7 pt-5 border-t border-surface-200 dark:border-white/[0.08] text-center text-sm text-surface-500 dark:text-slate-400">
+        <Link href="/login" className="font-semibold text-[#9c7a16] dark:text-[#f3d678] hover:underline">
           Back to Sign In
         </Link>
-      </p>
+      </div>
     </>
   );
 }

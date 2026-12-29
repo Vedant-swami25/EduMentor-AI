@@ -57,10 +57,10 @@ function ForgotPasswordForm() {
 
   return (
     <>
-      <h1 className="font-serif text-2xl font-semibold text-surface-900 dark:text-white mb-1">
+      <h1 className="font-serif text-3xl font-semibold text-surface-900 dark:text-white tracking-tight mb-1.5">
         Forgot password?
       </h1>
-      <p className="text-sm text-surface-500 dark:text-slate-400 mb-6">
+      <p className="text-sm text-surface-500 dark:text-slate-400 mb-7">
         Enter your email address to reset your password
       </p>
 
@@ -74,7 +74,7 @@ function ForgotPasswordForm() {
       )}
 
       {!submittedMessage ? (
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
           <Input
             id="forgot-email"
             label="Email"

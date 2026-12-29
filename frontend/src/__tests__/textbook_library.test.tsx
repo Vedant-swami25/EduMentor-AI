@@ -2,10 +2,26 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 import TextbookLibrary from "@/components/learn/TextbookLibrary";
+import LearnPage from "@/app/(dashboard)/learn/page";
 
 const mockListTextbooks = vi.fn();
 const mockListTextbookSources = vi.fn();
 const mockGetTextbookDetail = vi.fn();
+const mockGetStudentProfile = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/learn",
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+}));
+
+vi.mock("@/components/dashboard/Header", () => ({
+  default: ({ title }: { title: string }) => <header>{title}</header>,
+}));
+
+vi.mock("@/lib/api/learner", () => ({
+  getStudentProfile: (...args: unknown[]) => mockGetStudentProfile(...args),
+}));
 
 vi.mock("@/lib/api/textbooks", () => ({
   listTextbooks: (...args: unknown[]) => mockListTextbooks(...args),
@@ -146,5 +162,89 @@ describe("Textbook Library UI", () => {
       expect(screen.getByRole("link", { name: /For Exam/i })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Topic Mastery/i })).toBeInTheDocument();
     });
+  });
+
+  it("supports filtering across CBSE, ICSE, State Board, and classes 1–12", async () => {
+    render(<TextbookLibrary />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Filter by board")).toBeInTheDocument();
+    });
+
+    const boardSelect = screen.getByLabelText("Filter by board") as HTMLSelectElement;
+    const classSelect = screen.getByLabelText("Filter by class") as HTMLSelectElement;
+
+    expect(Array.from(boardSelect.options).map((o) => o.value)).toEqual([
+      "",
+      "CBSE",
+      "ICSE",
+      "STATE_BOARD",
+    ]);
+    expect(Array.from(classSelect.options).length).toBe(13); // All + Classes 1-12
+
+    fireEvent.change(boardSelect, { target: { value: "STATE_BOARD" } });
+    fireEvent.change(classSelect, { target: { value: "8" } });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Filter by state")).toBeInTheDocument();
+      expect(mockListTextbooks).toHaveBeenCalledWith(
+        expect.objectContaining({
+          board: "STATE_BOARD",
+          class_level: 8,
+        })
+      );
+    });
+  });
+
+  it("Learn page displays only Textbook Library and applies student profile defaults", async () => {
+    mockGetStudentProfile.mockResolvedValue({
+      education_level: "class_10",
+      board: "CBSE",
+      board_region: null,
+    });
+
+    render(<LearnPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Textbook Library")).toBeInTheDocument();
+      expect(screen.getByText("Mathematics (Class 10)")).toBeInTheDocument();
+    });
+
+    // Profile defaults automatically applied to TextbookLibrary query
+    expect(mockListTextbooks).toHaveBeenCalledWith(
+      expect.objectContaining({
+        board: "CBSE",
+        class_level: 10,
+      })
+    );
+
+    // Curriculum Explorer / Library tabs, notices, and drill-down removed
+    expect(screen.queryByRole("button", { name: /Curriculum Explorer/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Curriculum Library/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Curriculum breadcrumb/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Choose Education Board/i)).not.toBeInTheDocument();
+  });
+
+  it("Learn page auto-detects State Board region from student profile", async () => {
+    mockGetStudentProfile.mockResolvedValue({
+      education_level: "class_9",
+      board: "STATE_BOARD",
+      board_region: "MH",
+    });
+
+    render(<LearnPage />);
+
+    await waitFor(() => {
+      expect(mockListTextbooks).toHaveBeenCalledWith(
+        expect.objectContaining({
+          board: "STATE_BOARD",
+          state: "MH",
+          class_level: 9,
+        })
+      );
+    });
+
+    const stateSelect = screen.getByLabelText("Filter by state") as HTMLSelectElement;
+    expect(stateSelect.value).toBe("MH");
   });
 });

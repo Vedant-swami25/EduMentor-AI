@@ -20,13 +20,13 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800 shadow-md shadow-primary-600/20 hover:shadow-lg hover:shadow-primary-600/30",
+    "gold-gradient text-[#0a0a0b] hover:brightness-105 active:brightness-95 shadow-[0_6px_20px_rgba(212,175,55,0.22)]",
   secondary:
-    "bg-surface-100 text-surface-800 hover:bg-surface-200 active:bg-surface-300 border border-surface-200",
+    "bg-surface-100 dark:bg-white/[0.06] text-surface-900 dark:text-white hover:bg-surface-200 dark:hover:bg-white/[0.1] border border-surface-200 dark:border-white/10",
   outline:
-    "border-2 border-primary-500 text-primary-600 hover:bg-primary-50 active:bg-primary-100",
+    "border border-[#d4af37]/60 text-[#8f6f12] dark:text-[#f3d678] hover:bg-[#d4af37]/10 active:bg-[#d4af37]/15",
   ghost:
-    "text-surface-600 hover:bg-surface-100 hover:text-surface-800 active:bg-surface-200",
+    "text-surface-600 dark:text-slate-300 hover:bg-surface-100 dark:hover:bg-white/[0.06] hover:text-surface-900 dark:hover:text-white",
   danger:
     "bg-danger-500 text-white hover:bg-danger-600 active:bg-danger-600 shadow-md shadow-danger-500/20",
 };

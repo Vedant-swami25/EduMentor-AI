@@ -133,8 +133,13 @@ export default function MasteryPage() {
                             STATUS_STYLE[c.status] || STATUS_STYLE.not_started
                           }`}
                         >
-                          {c.status.replace(/_/g, " ")}
+                          {c.status === "mastered"
+                            ? "MASTERY COMPLETE"
+                            : "MASTERY INCOMPLETE"}
                         </span>
+                        <p className="text-[10px] text-surface-500 dark:text-slate-400 mt-1 capitalize">
+                          {c.status.replace(/_/g, " ")}
+                        </p>
                       </td>
                       <td className="px-5 py-3.5 text-xs text-surface-500 dark:text-slate-400 whitespace-nowrap">
                         {c.accuracy_pct}% · {c.graded_attempts} tries · {c.distinct_sources} sources

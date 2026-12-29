@@ -73,7 +73,50 @@ async def list_checkpoints(
             .order_by(LearningCheckpoint.order_idx)
         )
     ).scalars().all()
-    return [CheckpointPublicResponse.model_validate(r) for r in rows]
+    if not rows:
+        return []
+
+    cp_ids = [r.id for r in rows]
+    responses = (
+        await session.execute(
+            select(StudentResponse)
+            .where(
+                StudentResponse.checkpoint_id.in_(cp_ids),
+                StudentResponse.user_id == current_user.id,
+            )
+            .order_by(StudentResponse.attempt_number.desc(), StudentResponse.created_at.desc())
+        )
+    ).scalars().all()
+    latest_resp: dict[UUID, StudentResponse] = {}
+    for resp in responses:
+        if resp.checkpoint_id not in latest_resp:
+            latest_resp[resp.checkpoint_id] = resp
+
+    eval_by_resp: dict[UUID, AnswerEvaluation] = {}
+    if latest_resp:
+        evals = (
+            await session.execute(
+                select(AnswerEvaluation).where(
+                    AnswerEvaluation.response_id.in_([r.id for r in latest_resp.values()])
+                )
+            )
+        ).scalars().all()
+        eval_by_resp = {e.response_id: e for e in evals}
+
+    result: list[CheckpointPublicResponse] = []
+    for r in rows:
+        item = CheckpointPublicResponse.model_validate(r)
+        resp = latest_resp.get(r.id)
+        if resp is not None:
+            ev = eval_by_resp.get(resp.id)
+            item.answered = True
+            item.latest_answer = resp.answer_text
+            if ev is not None:
+                item.correctness_status = ev.correctness_status
+                item.feedback = ev.feedback
+                item.correct_explanation = ev.correct_explanation or r.evaluation_criteria
+        result.append(item)
+    return result
 
 
 # ─── Submit Checkpoint Response (Teach -> Ask -> Evaluate -> Misconception -> Recovery) ──
@@ -94,6 +137,47 @@ async def submit_checkpoint_response(
     ).scalar_one_or_none()
     if cp is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Checkpoint not found.")
+
+    if payload.prevent_duplicate:
+        existing_resp = (
+            await session.execute(
+                select(StudentResponse)
+                .where(
+                    StudentResponse.checkpoint_id == cp.id,
+                    StudentResponse.user_id == current_user.id,
+                )
+                .order_by(StudentResponse.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if existing_resp is not None:
+            existing_eval = (
+                await session.execute(
+                    select(AnswerEvaluation)
+                    .where(AnswerEvaluation.response_id == existing_resp.id)
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if existing_eval is not None:
+                return {
+                    "response_id": str(existing_resp.id),
+                    "attempt_number": existing_resp.attempt_number,
+                    "is_duplicate": True,
+                    "evaluation": {
+                        "score": existing_eval.score,
+                        "max_score": existing_eval.max_score,
+                        "correctness_status": existing_eval.correctness_status,
+                        "feedback": existing_eval.feedback,
+                        "correct_explanation": existing_eval.correct_explanation
+                        or cp.evaluation_criteria,
+                        "missing_concepts": list(existing_eval.missing_concepts_json or []),
+                        "error_category": existing_eval.error_category,
+                        "suggested_next_action": existing_eval.suggested_next_action,
+                        "evaluation_method": existing_eval.evaluation_method,
+                    },
+                    "misconception": None,
+                    "recovery": None,
+                }
 
     prior_count = int(
         (
@@ -136,7 +220,7 @@ async def submit_checkpoint_response(
         max_score=eval_out.max_score,
         correctness_status=eval_out.correctness_status,
         feedback=eval_out.feedback,
-        correct_explanation=eval_out.correct_explanation,
+        correct_explanation=eval_out.correct_explanation or cp.evaluation_criteria,
         missing_concepts_json=eval_out.missing_concepts,
         error_category=eval_out.error_category,
         suggested_next_action=eval_out.suggested_next_action,

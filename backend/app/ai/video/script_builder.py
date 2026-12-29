@@ -17,6 +17,12 @@ VisualType = Literal[
     "formula_card",
     "graph_plot",
     "summary_board",
+    "probability_visual",
+    "photosynthesis_diagram",
+    "geometry_diagram",
+    "physics_diagram",
+    "timeline_diagram",
+    "comparison_card",
 ]
 LayoutType = Literal[
     "teacher_focused",

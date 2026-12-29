@@ -64,6 +64,15 @@ export interface VoiceProfile {
   style_hint: string;
   recommended_languages: string[];
   gender_hint: string;
+  is_default_for_language?: boolean;
+}
+
+export interface LanguageVoiceConfig {
+  language: string;
+  default_voice_id: string | null;
+  recommended_order: string[];
+  recommended_female: string[];
+  recommended_male: string[];
 }
 
 export interface AvatarConfig {
@@ -121,6 +130,9 @@ export interface MediaJob {
   error_message?: string | null;
   error_code?: string | null;
   is_duplicate?: boolean;
+  estimated_total_sec?: number | null;
+  estimated_remaining_sec?: number | null;
+  estimate_source?: "historical" | "approximate" | string | null;
 }
 
 export interface VideoAsset {
@@ -150,12 +162,48 @@ export async function getSTTStatus(): Promise<STTStatus> {
   return apiClient.get<STTStatus>("/api/v1/teaching/stt/status");
 }
 
-export async function getTTSVoices(language?: string): Promise<VoiceProfile[]> {
+export async function getTTSVoicesWithConfig(
+  language?: string
+): Promise<{ voices: VoiceProfile[]; language_config?: LanguageVoiceConfig }> {
   const qs = language ? `?language=${encodeURIComponent(language)}` : "";
-  const res = await apiClient.get<{ voices: VoiceProfile[] }>(
+  return apiClient.get<{ voices: VoiceProfile[]; language_config?: LanguageVoiceConfig }>(
     `/api/v1/teaching/tts/voices${qs}`
   );
+}
+
+export async function getTTSVoices(language?: string): Promise<VoiceProfile[]> {
+  const res = await getTTSVoicesWithConfig(language);
   return res.voices;
+}
+
+export function filterVoicesForLanguage(
+  voices: VoiceProfile[],
+  language: string
+): VoiceProfile[] {
+  const norm = (language || "en").toLowerCase().trim();
+  return voices.filter((v) =>
+    Array.isArray(v.recommended_languages) &&
+    v.recommended_languages.map((l) => l.toLowerCase().trim()).includes(norm)
+  );
+}
+
+export function resolveVoiceSelection(
+  compatibleVoices: VoiceProfile[],
+  currentVoiceId: string,
+  preferKeepCurrent: boolean
+): string {
+  if (compatibleVoices.length === 0) return "";
+  const defaultVoice =
+    compatibleVoices.find((v) => v.is_default_for_language)?.voice_id ||
+    compatibleVoices[0].voice_id;
+  if (
+    preferKeepCurrent &&
+    currentVoiceId &&
+    compatibleVoices.some((v) => v.voice_id === currentVoiceId)
+  ) {
+    return currentVoiceId;
+  }
+  return defaultVoice;
 }
 
 export async function previewTTSVoice(payload: {
@@ -226,9 +274,42 @@ export async function getLessonSegments(lessonId: string): Promise<LessonSegment
   );
 }
 
+export interface AutoGenerateVideoPayload {
+  topic: string;
+  class_level?: number | null;
+  board?: string | null;
+  subject?: string | null;
+  language?: string | null;
+  voice_id?: string;
+  avatar_id?: string;
+}
+
+export interface AutoGenerateVideoResponse {
+  lesson_id: string;
+  topic: string;
+  lesson_title: string;
+  language: string;
+  complexity: "simple" | "normal" | "complex";
+  is_broad_topic: boolean;
+  broad_topic_note?: string | null;
+  suggested_subtopics: string[];
+  estimated_duration_sec: number;
+  segment_count: number;
+  job: MediaJob;
+}
+
+export async function autoGenerateTopicVideo(
+  payload: AutoGenerateVideoPayload
+): Promise<AutoGenerateVideoResponse> {
+  return apiClient.post<AutoGenerateVideoResponse>(
+    "/api/v1/teaching/videos/auto-generate",
+    payload
+  );
+}
+
 export async function createVideoJob(payload: {
   lesson_id: string;
-  voice_id: string;
+  voice_id?: string;
   avatar_id: string;
   language: string;
 }): Promise<MediaJob> {

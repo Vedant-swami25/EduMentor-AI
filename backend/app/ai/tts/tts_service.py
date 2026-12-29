@@ -15,7 +15,8 @@ from app.ai.tts.audio_cache import AudioCache, compute_tts_cache_key
 from app.ai.tts.audio_validator import validate_wav_bytes
 from app.ai.tts.mithi_tts_provider import MithiLocalTTSProvider
 from app.ai.tts.speech_segmenter import split_narration_for_tts
-from app.ai.tts.voice_registry import get_voice
+from app.ai.tts.text_normalizer import TTS_NORMALIZATION_VERSION, normalize_text_for_tts
+from app.ai.tts.voice_registry import validate_voice_for_language
 from app.ai.video.ffmpeg_utils import concat_wav_bytes
 from app.core.config import settings
 from app.db.models.media import AudioAsset
@@ -46,12 +47,14 @@ class TTSService:
         lesson_id: UUID | None = None,
         use_cache: bool = True,
     ) -> AudioAsset:
-        voice = get_voice(voice_id or settings.TTS_DEFAULT_VOICE)
+        voice = validate_voice_for_language(voice_id, language=language)
+        tts_text = normalize_text_for_tts(text, language=language)
         cache_key = compute_tts_cache_key(
-            text=text,
+            text=tts_text or text,
             language=language,
             voice_id=voice.voice_id,
             model=self.provider.primary_model,
+            norm_version=TTS_NORMALIZATION_VERSION,
         )
 
         if use_cache:
@@ -66,7 +69,7 @@ class TTSService:
                 "Run scripts/download_models.py to download local voice weights.",
             )
 
-        pieces = split_narration_for_tts(text, max_chars=settings.TTS_MAX_SEGMENT_CHARS)
+        pieces = split_narration_for_tts(tts_text, max_chars=settings.TTS_MAX_SEGMENT_CHARS)
         if not pieces:
             raise ValueError("Narration text is empty.")
 

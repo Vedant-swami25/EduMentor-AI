@@ -1,32 +1,26 @@
 "use client";
 
 /* ============================================
-   EduMentorAI — Video Lesson Studio
-   Explicit user-triggered workflow:
-   1. Check voice narration availability
-   2. Pick voice & animated teacher
-   3. Build teaching script & preview segments
-   4. Generate narrated video lesson (background job)
-   5. Watch with synchronized captions & speed controls
+   Edumentor AI — Simple Student Video Lesson Player
+   Integrated into document-based lessons with zero developer controls.
    ============================================ */
 
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import {
-  buildLessonScript,
   cancelVideoJob,
   createVideoJob,
   fetchAuthenticatedMediaBlobUrl,
-  getLessonSegments,
+  filterVoicesForLanguage,
   getTTSStatus,
   getTTSVoices,
   getVideoJob,
   listAvatarConfigs,
   listLessonMedia,
+  resolveVoiceSelection,
   retryFailedVideoJob,
   type AvatarConfig,
-  type LessonSegment,
   type MediaJob,
   type TTSStatus,
   type VideoAsset,
@@ -48,39 +42,33 @@ const ACTIVE_STATUSES = new Set([
   "video_composition",
 ]);
 
-const INTERNAL_MEDIA_RE =
-  /nvidia|nemotron|mistral|groq|gemini|mithi|whisper|tts|stt|api[_\s]?key|free[_\s]?tier|google ai studio|billing|quota|d:\\|\/app\/models|ffmpeg|model/i;
+const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
+const CAPTIONS_PREF_KEY = "edumentor_captions_enabled";
 
-function formatMediaMessage(raw: string | null | undefined, fallback: string): string {
-  if (!raw) return fallback;
-  return INTERNAL_MEDIA_RE.test(raw) ? fallback : raw;
+function friendlyStage(job: MediaJob): string {
+  if (job.status === "completed") return "Your video lesson is ready!";
+  if (job.status === "cancelled") return "Lesson preparation was cancelled.";
+  if (job.status === "failed") return "We couldn't finish creating this video lesson.";
+  if (job.status === "queued") return "Preparing your lesson";
+  if (job.status === "planning") return "Understanding the topic";
+  if (job.status === "script_generation") return "Creating your teacher's explanation";
+  if (job.status === "audio_generation") return "Preparing voice narration";
+  if (job.status === "avatar_rendering") return "Creating lesson visuals";
+  if (job.status === "video_composition") return "Bringing everything together";
+  return "Preparing your lesson";
 }
 
-const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
-
-function LiveSvgAvatarPreview({
-  avatarId,
-  expression,
-}: {
-  avatarId: string;
-  expression: string;
-}) {
+function LiveSvgAvatarPreview({ avatarId }: { avatarId: string }) {
   const isArjun = avatarId === "arjun_2d";
   const outfit = isArjun ? "#065F46" : "#1E3A8A";
   const accent = isArjun ? "#34D399" : "#38BDF8";
   const skin = isArjun ? "#E6B48C" : "#F2C6A0";
   const hair = isArjun ? "#1F2937" : "#2B1E19";
-  const smilePath =
-    expression === "happy" || expression === "encouraging"
-      ? "M 48 64 Q 60 73 72 64"
-      : expression === "thinking"
-      ? "M 51 66 Q 60 64 69 66"
-      : "M 49 65 Q 60 70 71 65";
 
   return (
     <svg
       viewBox="0 0 120 120"
-      className="w-24 h-24 rounded-2xl border border-surface-200 dark:border-surface-700 bg-primary-50 dark:bg-surface-950 flex-shrink-0"
+      className="w-20 h-20 rounded-2xl border border-surface-200 dark:border-surface-700 bg-primary-50 dark:bg-surface-950 flex-shrink-0"
       role="img"
       aria-label={`Animated teacher preview: ${isArjun ? "Arjun" : "Ananya"}`}
     >
@@ -95,13 +83,7 @@ function LiveSvgAvatarPreview({
       <path d="M 38 46 Q 60 18 82 46 Q 60 36 38 46 Z" fill={hair} />
       <circle cx="51" cy="50" r="3" fill="#1F2937" />
       <circle cx="69" cy="50" r="3" fill="#1F2937" />
-      {!isArjun && (
-        <>
-          <rect x="44" y="44" width="14" height="12" rx="4" fill="none" stroke="#334155" strokeWidth="1.5" />
-          <rect x="62" y="44" width="14" height="12" rx="4" fill="none" stroke="#334155" strokeWidth="1.5" />
-        </>
-      )}
-      <path d={smilePath} fill="none" stroke="#9F3A3A" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M 48 64 Q 60 73 72 64" fill="none" stroke="#9F3A3A" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   );
 }
@@ -113,11 +95,9 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
   const [ttsStatus, setTtsStatus] = useState<TTSStatus | null>(null);
   const [voices, setVoices] = useState<VoiceProfile[]>([]);
   const [avatars, setAvatars] = useState<AvatarConfig[]>([]);
-  const [voiceId, setVoiceId] = useState("charvi");
+  const [voiceId, setVoiceId] = useState("");
   const [avatarId, setAvatarId] = useState("ananya_2d");
-
-  const [segments, setSegments] = useState<LessonSegment[]>([]);
-  const [buildingScript, setBuildingScript] = useState(false);
+  const voiceManuallyPickedRef = useRef(false);
 
   const [job, setJob] = useState<MediaJob | null>(null);
   const [startingJob, setStartingJob] = useState(false);
@@ -126,6 +106,7 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [captionsUrl, setCaptionsUrl] = useState<string | null>(null);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [captionsEnabled, setCaptionsEnabled] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -136,22 +117,22 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
       .catch(() => {});
     getTTSVoices(language)
       .then((list) => {
-        if (!cancelled && list.length > 0) {
-          setVoices(list);
-          setVoiceId((prev) =>
-            list.some((v) => v.voice_id === prev) ? prev : list[0].voice_id
-          );
-        }
+        if (cancelled) return;
+        const compatible = filterVoicesForLanguage(list, language);
+        setVoices(compatible);
+        setVoiceId((prev) =>
+          resolveVoiceSelection(compatible, prev, voiceManuallyPickedRef.current)
+        );
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setVoices([]);
+          setVoiceId("");
+        }
+      });
     listAvatarConfigs()
       .then((list) => {
         if (!cancelled && list.length > 0) setAvatars(list);
-      })
-      .catch(() => {});
-    getLessonSegments(lessonId)
-      .then((list) => {
-        if (!cancelled) setSegments(list);
       })
       .catch(() => {});
     listLessonMedia(lessonId)
@@ -164,7 +145,6 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
     };
   }, [lessonId, language]);
 
-  // Poll active background job
   useEffect(() => {
     if (!job || !ACTIVE_STATUSES.has(job.status)) return;
     const timer = window.setInterval(async () => {
@@ -175,16 +155,15 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
           const media = await listLessonMedia(lessonId);
           setVideos(media.videos || []);
           setActiveVideoIdx(0);
-          addToast("success", "AI Teacher video generated successfully!");
+          addToast("success", "Your video lesson is ready!");
         }
       } catch {
-        // Transient poll error; keep polling safely
+        // Retry on next poll interval
       }
     }, 2000);
     return () => window.clearInterval(timer);
   }, [job, lessonId, addToast]);
 
-  // Load authenticated Blob URLs for active MP4 & WebVTT captions
   useEffect(() => {
     const active = videos[activeVideoIdx];
     if (!active) return;
@@ -224,42 +203,70 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
   }, [videos, activeVideoIdx]);
 
   useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        if (window.localStorage.getItem(CAPTIONS_PREF_KEY) === "true") {
+          setCaptionsEnabled(true);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (videoRef.current) {
       videoRef.current.playbackRate = playbackSpeed;
     }
   }, [playbackSpeed, videoUrl]);
 
-  async function handleBuildScript() {
-    setBuildingScript(true);
-    try {
-      const built = await buildLessonScript(lessonId);
-      setSegments(built);
-      addToast("success", `Structured teaching script ready (${built.length} segments).`);
-    } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to build script.");
-    } finally {
-      setBuildingScript(false);
-    }
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    const applyTrackMode = () => {
+      for (let i = 0; i < vid.textTracks.length; i += 1) {
+        vid.textTracks[i].mode = captionsEnabled ? "showing" : "hidden";
+      }
+    };
+    applyTrackMode();
+    vid.addEventListener("loadedmetadata", applyTrackMode);
+    return () => {
+      vid.removeEventListener("loadedmetadata", applyTrackMode);
+    };
+  }, [captionsEnabled, captionsUrl, videoUrl]);
+
+  function handleToggleCaptions() {
+    setCaptionsEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(CAPTIONS_PREF_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   }
 
-  async function handleGenerateMedia() {
+  async function handleStartVideo() {
     setStartingJob(true);
     try {
       const created = await createVideoJob({
         lesson_id: lessonId,
-        voice_id: voiceId,
+        voice_id: voiceId || undefined,
         avatar_id: avatarId,
         language,
       });
       setJob(created);
-      addToast(
-        "info",
-        created.is_duplicate
-          ? "Resumed existing active generation job."
-          : "Video generation job queued."
-      );
     } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Failed to start video job.");
+      addToast(
+        "error",
+        err instanceof Error ? err.message : "Could not start your video lesson."
+      );
     } finally {
       setStartingJob(false);
     }
@@ -270,59 +277,71 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
     try {
       const updated = await cancelVideoJob(job.id);
       setJob(updated);
-    } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Cancel failed.");
+    } catch {
+      addToast("error", "Could not cancel right now.");
     }
   }
 
-  async function handleRetryFailed() {
+  async function handleRetry() {
     if (!job) return;
     try {
       const updated = await retryFailedVideoJob(job.id);
       setJob(updated);
-    } catch (err) {
-      addToast("error", err instanceof Error ? err.message : "Retry failed.");
+    } catch {
+      await handleStartVideo();
     }
   }
 
-  const ttsBadgeClass =
-    ttsStatus?.status === "READY"
-      ? "bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300"
-      : "bg-warning-100 text-warning-700 dark:bg-warning-950 dark:text-warning-300";
+  function handleReplay() {
+    if (!videoRef.current) return;
+    videoRef.current.currentTime = 0;
+    videoRef.current.play().catch(() => {});
+  }
+
+  function handleDownload() {
+    if (!videoUrl) return;
+    const a = document.createElement("a");
+    a.href = videoUrl;
+    a.download = "video-lesson.mp4";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  const isBusy = Boolean(job && ACTIVE_STATUSES.has(job.status));
 
   return (
-    <section className="rounded-3xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-6 md:p-8 space-y-6">
+    <section className="rounded-3xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-6 md:p-8 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-surface-200 dark:border-surface-800 pb-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 dark:text-accent-400">
-            Video Lesson Studio
-          </p>
-          <h3 className="text-xl font-bold text-surface-900 dark:text-white mt-1">
-            Narrated Video Lesson &amp; Animated Teacher
+          <h3 className="text-xl font-bold text-surface-900 dark:text-white">
+            Video Lesson
           </h3>
           <p className="text-xs text-surface-500 dark:text-surface-400 mt-0.5">
-            Generate natural voice-based video explanations on demand with synchronized captions.
+            Watch your animated teacher explain this lesson with voice and captions.
           </p>
         </div>
         {ttsStatus && (
-          <span className={`px-3 py-1 rounded-full text-[11px] font-semibold ${ttsBadgeClass}`}>
-            {ttsStatus.status === "READY" ? "Voice Narration Ready" : "Voice Narration Unavailable"}
+          <span
+            className={`px-3 py-1 rounded-full text-[11px] font-semibold ${
+              ttsStatus.status === "READY"
+                ? "bg-accent-100 text-accent-700 dark:bg-accent-950 dark:text-accent-300"
+                : "bg-warning-100 text-warning-700 dark:bg-warning-950 dark:text-warning-300"
+            }`}
+          >
+            {ttsStatus.status === "READY" ? "Voice Ready" : "Voice Unavailable"}
           </span>
         )}
       </div>
 
       {ttsStatus && ttsStatus.status !== "READY" && (
         <div className="p-3.5 rounded-xl bg-warning-50 dark:bg-warning-950/40 border border-warning-200 dark:border-warning-700/40 text-xs text-warning-800 dark:text-warning-200">
-          Voice narration is temporarily unavailable. You can still build and preview the structured teaching script and visual lesson preview below.
+          Voice narration is temporarily unavailable. You can still read your full lesson above.
         </div>
       )}
 
-      {/* Voice + Avatar Config */}
       <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
-        <LiveSvgAvatarPreview
-          avatarId={avatarId}
-          expression={segments[0]?.avatar_expression || "happy"}
-        />
+        <LiveSvgAvatarPreview avatarId={avatarId} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 w-full">
           <div>
             <label
@@ -334,7 +353,10 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
             <select
               id="teacher-voice"
               value={voiceId}
-              onChange={(e) => setVoiceId(e.target.value)}
+              onChange={(e) => {
+                voiceManuallyPickedRef.current = true;
+                setVoiceId(e.target.value);
+              }}
               className="w-full px-3 py-2 rounded-xl border border-surface-300 dark:border-surface-700 bg-white dark:bg-surface-950 text-sm"
             >
               {voices.map((v) => (
@@ -349,7 +371,7 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
               htmlFor="teacher-avatar"
               className="block text-xs font-semibold text-surface-600 dark:text-surface-300 mb-1"
             >
-              Animated Teacher
+              Teacher
             </label>
             <select
               id="teacher-avatar"
@@ -374,42 +396,34 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
         </div>
       </div>
 
-      {/* Explicit Action Buttons */}
       <div className="flex flex-wrap gap-3">
-        <Button
-          variant="outline"
-          isLoading={buildingScript}
-          onClick={handleBuildScript}
-        >
-          Build Teaching Script &amp; Segments
-        </Button>
         <Button
           variant="primary"
           isLoading={startingJob}
-          disabled={Boolean(job && ACTIVE_STATUSES.has(job.status))}
-          onClick={handleGenerateMedia}
+          disabled={isBusy}
+          onClick={handleStartVideo}
         >
-          Generate Audio &amp; Video
+          Watch Video Lesson
         </Button>
-        {job && ACTIVE_STATUSES.has(job.status) && (
+        {isBusy && (
           <Button variant="ghost" onClick={handleCancelJob}>
-            Cancel Job
+            Cancel
           </Button>
         )}
         {job && job.status === "failed" && (
-          <Button variant="secondary" onClick={handleRetryFailed}>
-            Retry Failed Segments
+          <Button variant="secondary" onClick={handleRetry}>
+            Try Again
           </Button>
         )}
       </div>
 
-      {/* Background Job Progress */}
       {job && (
-        <div className="p-4 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-950 space-y-2">
+        <div
+          aria-live="polite"
+          className="p-4 rounded-2xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-950 space-y-2"
+        >
           <div className="flex items-center justify-between text-xs font-semibold">
-            <span>
-              Stage: {job.current_stage} ({job.status})
-            </span>
+            <span>{friendlyStage(job)}</span>
             <span>{job.progress_pct}%</span>
           </div>
           <div className="w-full h-2.5 rounded-full bg-surface-200 dark:bg-surface-800 overflow-hidden">
@@ -424,52 +438,13 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
               style={{ width: `${job.progress_pct}%` }}
             />
           </div>
-          {job.error_message && (
-            <p className="text-xs text-danger-600 dark:text-danger-400 pt-1">
-              {formatMediaMessage(
-                job.error_message,
-                "Video generation could not be completed right now. Please try again later."
-              )}
-            </p>
-          )}
         </div>
       )}
 
-      {/* Structured Segments Preview */}
-      {segments.length > 0 && (
-        <div className="space-y-2">
-          <h4 className="text-sm font-semibold text-surface-900 dark:text-white">
-            Teaching Script Segments ({segments.length})
-          </h4>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-64 overflow-y-auto pr-1">
-            {segments.map((seg) => (
-              <div
-                key={seg.id}
-                className="p-3 rounded-xl border border-surface-200 dark:border-surface-800 bg-surface-50 dark:bg-surface-950 text-xs space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <strong className="truncate">{seg.order_idx + 1}. {seg.title}</strong>
-                  <span className="text-surface-400 whitespace-nowrap">
-                    Part {seg.part_number} · ~{Math.round(seg.duration_estimate_sec)}s
-                  </span>
-                </div>
-                <p className="text-[11px] text-primary-600 dark:text-primary-400">
-                  {seg.visual_type} · {seg.layout_type} · {seg.avatar_expression}/{seg.avatar_gesture}
-                </p>
-                <p className="text-surface-600 dark:text-surface-400 line-clamp-2">
-                  {seg.narration_text}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Video Player */}
       {videos.length > 0 && videoUrl && (
         <div className="space-y-3 pt-4 border-t border-surface-200 dark:border-surface-800">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold">AI Teacher Video</h4>
+            <h4 className="text-sm font-semibold">Your Video Lesson</h4>
             <div className="flex flex-wrap items-center gap-2">
               {videos.length > 1 &&
                 videos.map((v, idx) => (
@@ -498,6 +473,27 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
                   </option>
                 ))}
               </select>
+              {captionsUrl && (
+                <button
+                  type="button"
+                  onClick={handleToggleCaptions}
+                  aria-pressed={captionsEnabled}
+                  aria-label={captionsEnabled ? "Turn captions off" : "Turn captions on"}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                    captionsEnabled
+                      ? "bg-primary-500 text-surface-950 border-primary-400"
+                      : "border-surface-300 dark:border-surface-700 text-surface-600 dark:text-surface-300 hover:border-primary-400"
+                  }`}
+                >
+                  CC
+                </button>
+              )}
+              <Button variant="outline" size="sm" onClick={handleReplay}>
+                Replay
+              </Button>
+              <Button variant="secondary" size="sm" onClick={handleDownload}>
+                Download Video
+              </Button>
             </div>
           </div>
           <video
@@ -513,7 +509,6 @@ export default function MediaTeacherPanel({ lessonId, language }: Props) {
                 src={captionsUrl}
                 srcLang={language}
                 label={language.toUpperCase()}
-                default
               />
             )}
           </video>

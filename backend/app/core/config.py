@@ -123,7 +123,7 @@ class Settings(BaseSettings):
     # VIDEO & LOCAL AVATAR (Phase 3 — lightweight 2D renderer + FFmpeg)
     VIDEO_WIDTH: int = 1280
     VIDEO_HEIGHT: int = 720
-    VIDEO_FPS: int = 15
+    VIDEO_FPS: int = 8
     VIDEO_MAX_SEGMENT_SECONDS: int = 600  # Hard 10-minute max per video part
     AVATAR_DEFAULT_ID: str = "ananya_2d"
 
@@ -166,7 +166,7 @@ class Settings(BaseSettings):
 
     # LANGUAGE
     DEFAULT_LANGUAGE: str = "en"
-    SUPPORTED_LANGUAGES: str = "en,hi,hinglish"
+    SUPPORTED_LANGUAGES: str = "en,hi,hinglish,mr"
 
     # EMAIL / SMTP (optional; password reset delivery when configured)
     SMTP_HOST: str | None = None

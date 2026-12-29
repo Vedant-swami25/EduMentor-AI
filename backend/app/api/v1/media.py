@@ -1,7 +1,9 @@
 """Phase 3 authenticated Media, Local TTS/STT, Avatar, Script & Video-Job API routes."""
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterator
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -21,13 +23,32 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.avatar.avatar_registry import ensure_default_avatars
+from app.ai.avatar.avatar_registry import (
+    ensure_default_avatars,
+    select_teacher_for_lesson,
+)
 from app.ai.providers.base_provider import ProviderError, ProviderNotConfiguredError
 from app.ai.stt.whisper_stt_provider import WhisperLocalSTTProvider
 from app.ai.tts.mithi_tts_provider import MithiLocalTTSProvider
 from app.ai.tts.tts_service import TTSService
-from app.ai.tts.voice_registry import list_voices
-from app.ai.video.job_runner import MediaJobRunner, build_and_persist_lesson_script
+from app.ai.tts.voice_registry import (
+    get_language_voice_config,
+    list_voices,
+    validate_voice_for_language,
+)
+from app.ai.video.auto_script_generator import (
+    AutoScriptGenerationError,
+    auto_script_to_lesson_json,
+    auto_script_to_teaching_script,
+    generate_auto_video_script,
+    persist_auto_video_checkpoints,
+)
+from app.ai.video.job_runner import (
+    ACTIVE_JOB_STATUSES,
+    MediaJobRunner,
+    build_and_persist_lesson_script,
+    persist_teaching_script_segments,
+)
 from app.api.v1.deps import get_current_user
 from app.core.config import settings
 from app.db.connection import db, get_db
@@ -37,10 +58,13 @@ from app.db.models.media import (
     MediaGenerationJob,
     VideoAsset,
 )
+from app.db.models.student_profile import StudentProfile
 from app.db.models.teaching import TeachingLesson
 from app.db.models.user import User
 from app.schemas.media import (
     AudioAssetResponse,
+    AutoGenerateVideoRequest,
+    AutoGenerateVideoResponse,
     AvatarConfigResponse,
     CreateVideoJobRequest,
     LessonSegmentResponse,
@@ -91,7 +115,10 @@ async def get_tts_voices(
     language: str | None = Query(default=None),
     _current_user: User = Depends(get_current_user),
 ) -> dict:
-    return {"voices": list_voices(language)}
+    payload: dict = {"voices": list_voices(language)}
+    if language:
+        payload["language_config"] = get_language_voice_config(language)
+    return payload
 
 
 @router.get("/tts/usage")
@@ -258,6 +285,317 @@ async def get_lesson_segments(
     return [LessonSegmentResponse.model_validate(r) for r in rows]
 
 
+def _parse_class_level(raw_edu_level: object) -> int | None:
+    if raw_edu_level is None:
+        return None
+    val = getattr(raw_edu_level, "value", raw_edu_level)
+    text = str(val or "")
+    digits = "".join(ch for ch in text if ch.isdigit())
+    if digits:
+        n = int(digits)
+        if 1 <= n <= 12:
+            return n
+    return None
+
+
+async def _estimate_video_duration_sec(
+    session: AsyncSession, user_id: UUID
+) -> tuple[int, str]:
+    """Compute realistic video generation estimate from recent completed jobs."""
+    rows = (
+        await session.execute(
+            select(MediaGenerationJob.metrics_json)
+            .where(
+                MediaGenerationJob.user_id == user_id,
+                MediaGenerationJob.status == "completed",
+            )
+            .order_by(MediaGenerationJob.updated_at.desc())
+            .limit(10)
+        )
+    ).scalars().all()
+    samples: list[float] = []
+    for m in rows:
+        if isinstance(m, dict):
+            sec = m.get("total_wall_sec") or m.get("render_wall_sec")
+            if isinstance(sec, int | float) and 5.0 <= float(sec) <= 900.0:
+                samples.append(float(sec))
+    if samples:
+        samples.sort()
+        median = samples[len(samples) // 2]
+        # Add brief allowance for script planning when only render_wall_sec was saved
+        return max(30, min(360, int(round(median + 12)))), "historical"
+    return 120, "approximate"
+
+
+def _enrich_job_response(
+    job: MediaGenerationJob,
+    est_total_sec: int,
+    estimate_source: str,
+    *,
+    is_duplicate: bool = False,
+) -> MediaJobResponse:
+    resp = MediaJobResponse.model_validate(job)
+    resp.is_duplicate = is_duplicate
+    resp.estimated_total_sec = est_total_sec
+    resp.estimate_source = estimate_source
+    if job.status in {"completed", "failed", "cancelled"}:
+        resp.estimated_remaining_sec = 0
+        return resp
+    now = datetime.now(timezone.utc)
+    started = job.created_at or now
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    elapsed = max(0.0, (now - started).total_seconds())
+    pct = max(0, min(99, int(job.progress_pct or 0)))
+    if pct >= 20 and elapsed >= 8.0:
+        projected_total = elapsed / (pct / 100.0)
+        blended_total = 0.55 * projected_total + 0.45 * est_total_sec
+        resp.estimated_remaining_sec = max(0, int(round(blended_total - elapsed)))
+    else:
+        resp.estimated_remaining_sec = max(0, int(round(est_total_sec - elapsed)))
+    return resp
+
+
+async def _run_auto_video_background(
+    job_id: UUID,
+    lesson_id: UUID,
+    topic: str,
+    class_level: int | None,
+    board: str | None,
+    subject: str | None,
+    language: str,
+) -> None:
+    """Background task: generate video script + checkpoints, then run TTS/avatar/FFmpeg."""
+    if not db.is_connected:
+        return
+    async with db.session_factory() as session:
+        try:
+            job = (
+                await session.execute(
+                    select(MediaGenerationJob).where(MediaGenerationJob.id == job_id)
+                )
+            ).scalar_one_or_none()
+            lesson = (
+                await session.execute(
+                    select(TeachingLesson).where(TeachingLesson.id == lesson_id)
+                )
+            ).scalar_one_or_none()
+            if job is None or lesson is None or job.cancel_requested:
+                return
+
+            job.status = "planning"
+            job.progress_pct = 8
+            job.current_stage = "Understanding the topic"
+            await session.commit()
+
+            try:
+                auto_script = await generate_auto_video_script(
+                    topic=topic,
+                    class_level=class_level,
+                    board=board,
+                    subject=subject,
+                    language=language,
+                )
+            except AutoScriptGenerationError as exc:
+                job.status = "failed"
+                job.current_stage = "We couldn't finish creating this video lesson."
+                job.error_code = exc.error_code
+                job.error_message = str(exc)[:450]
+                await session.commit()
+                return
+
+            if job.cancel_requested:
+                job.status = "cancelled"
+                job.current_stage = "Cancelled"
+                await session.commit()
+                return
+
+            lesson.lesson_json = auto_script_to_lesson_json(auto_script)
+            teaching_script = auto_script_to_teaching_script(
+                auto_script,
+                language=language,
+                max_part_seconds=settings.VIDEO_MAX_SEGMENT_SECONDS,
+            )
+            seg_rows = await persist_teaching_script_segments(session, lesson, teaching_script)
+            await persist_auto_video_checkpoints(
+                session,
+                lesson,
+                auto_script,
+                seg_rows,
+                class_level=class_level,
+            )
+            job.total_segments = len(seg_rows)
+            job.progress_pct = 20
+            job.current_stage = "Creating your teacher's explanation"
+            await session.commit()
+
+            runner = MediaJobRunner(session)
+            await runner.run_job(job.id, only_failed_segments=False)
+            await session.commit()
+        except Exception as exc:
+            await session.rollback()
+            async with db.session_factory() as err_session:
+                job = (
+                    await err_session.execute(
+                        select(MediaGenerationJob).where(MediaGenerationJob.id == job_id)
+                    )
+                ).scalar_one_or_none()
+                if job is not None:
+                    job.status = "failed"
+                    job.current_stage = "We couldn't finish creating this video lesson."
+                    job.error_code = type(exc).__name__.upper()
+                    job.error_message = "We couldn't finish creating this video lesson right now. Please try again."
+                    await err_session.commit()
+
+
+@router.post(
+    "/videos/auto-generate",
+    response_model=AutoGenerateVideoResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def auto_generate_topic_video(
+    payload: AutoGenerateVideoRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> AutoGenerateVideoResponse:
+    """Non-blocking one-click topic-based video generation (returns 202 immediately).
+
+    Starts script generation, voice narration, avatar rendering, and FFmpeg composition
+    in a background task so structured notes generation can run truly in parallel.
+    """
+    profile = (
+        await session.execute(
+            select(StudentProfile).where(StudentProfile.user_id == current_user.id)
+        )
+    ).scalar_one_or_none()
+
+    resolved_class = payload.class_level
+    if resolved_class is None and profile is not None:
+        resolved_class = _parse_class_level(profile.education_level)
+
+    resolved_board = (payload.board or "").strip() or None
+    if resolved_board is None and profile is not None and profile.board is not None:
+        resolved_board = getattr(profile.board, "value", str(profile.board))
+
+    resolved_lang = (payload.language or "").strip().lower() or None
+    if resolved_lang is None and profile is not None:
+        resolved_lang = (profile.preferred_language or "en").lower()
+    if resolved_lang not in {"en", "hi", "hinglish", "mr"}:
+        resolved_lang = "en"
+
+    clean_topic = payload.topic.strip()
+    if len(clean_topic) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a topic to generate a video lesson.",
+        )
+
+    await ensure_default_avatars(session)
+    chosen_avatar = select_teacher_for_lesson(
+        subject=payload.subject,
+        topic=clean_topic,
+        preferred_avatar_id=payload.avatar_id,
+    )
+    try:
+        resolved_voice = validate_voice_for_language(payload.voice_id, resolved_lang).voice_id
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    req_raw = (
+        f"auto|{current_user.id}|{clean_topic.lower()}|{resolved_class or ''}|"
+        f"{resolved_board or ''}|{resolved_lang}|{resolved_voice}|{chosen_avatar.id}"
+    )
+    req_key = hashlib.sha256(req_raw.encode("utf-8")).hexdigest()
+
+    est_total, est_source = await _estimate_video_duration_sec(session, current_user.id)
+
+    # Deduplicate active identical auto-video requests
+    existing = (
+        await session.execute(
+            select(MediaGenerationJob)
+            .where(
+                MediaGenerationJob.user_id == current_user.id,
+                MediaGenerationJob.request_key == req_key,
+                MediaGenerationJob.status.in_(list(ACTIVE_JOB_STATUSES)),
+            )
+            .order_by(MediaGenerationJob.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        job_resp = _enrich_job_response(existing, est_total, est_source, is_duplicate=True)
+        return AutoGenerateVideoResponse(
+            lesson_id=existing.lesson_id,
+            topic=clean_topic,
+            lesson_title=clean_topic,
+            language=resolved_lang,
+            complexity="normal",
+            is_broad_topic=False,
+            suggested_subtopics=[],
+            estimated_duration_sec=float(est_total),
+            segment_count=existing.total_segments or 0,
+            job=job_resp,
+        )
+
+    lesson = TeachingLesson(
+        user_id=current_user.id,
+        topic=clean_topic,
+        mode="basic_overview",
+        language=resolved_lang,
+        answer_source="general_knowledge",
+        lesson_json={"lesson_title": clean_topic, "_video_pending": True},
+        sources_json=[],
+        providers_used_json=["auto_video"],
+        grounded=False,
+        completed=False,
+    )
+    session.add(lesson)
+    await session.flush()
+
+    job = MediaGenerationJob(
+        user_id=current_user.id,
+        lesson_id=lesson.id,
+        request_key=req_key,
+        status="planning",
+        progress_pct=5,
+        current_stage="Preparing your lesson",
+        voice_id=resolved_voice,
+        avatar_id=chosen_avatar.id,
+        language=resolved_lang,
+    )
+    session.add(job)
+    await session.commit()
+    await session.refresh(job)
+
+    background_tasks.add_task(
+        _run_auto_video_background,
+        job.id,
+        lesson.id,
+        clean_topic,
+        resolved_class,
+        resolved_board,
+        payload.subject,
+        resolved_lang,
+    )
+
+    job_resp = _enrich_job_response(job, est_total, est_source, is_duplicate=False)
+    return AutoGenerateVideoResponse(
+        lesson_id=lesson.id,
+        topic=clean_topic,
+        lesson_title=clean_topic,
+        language=resolved_lang,
+        complexity="normal",
+        is_broad_topic=False,
+        suggested_subtopics=[],
+        estimated_duration_sec=float(est_total),
+        segment_count=0,
+        job=job_resp,
+    )
+
+
 # ─── Video Generation Background Jobs ─────────────────
 
 @router.post("/video-jobs", response_model=MediaJobResponse, status_code=status.HTTP_202_ACCEPTED)
@@ -278,13 +616,21 @@ async def create_video_job(
     if lesson is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found.")
 
+    resolved_lang = payload.language or lesson.language
+    try:
+        resolved_voice = validate_voice_for_language(payload.voice_id, resolved_lang).voice_id
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
     runner = MediaJobRunner(session)
     job, is_dup = await runner.create_or_get_job(
         user_id=current_user.id,
         lesson=lesson,
-        voice_id=payload.voice_id,
+        voice_id=resolved_voice,
         avatar_id=payload.avatar_id,
-        language=payload.language or lesson.language,
+        language=resolved_lang,
     )
     if not is_dup:
         await session.commit()
@@ -325,7 +671,8 @@ async def get_video_job(
     ).scalar_one_or_none()
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
-    return MediaJobResponse.model_validate(job)
+    est_total, est_source = await _estimate_video_duration_sec(session, current_user.id)
+    return _enrich_job_response(job, est_total, est_source)
 
 
 @router.delete("/video-jobs/{job_id}", response_model=MediaJobResponse)
@@ -374,12 +721,44 @@ async def retry_failed_job_segments(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Only failed jobs can retry failed segments.",
         )
-    job.status = "queued"
-    job.current_stage = "Retrying failed segments"
     job.cancel_requested = False
-    await session.commit()
-    background_tasks.add_task(_run_job_in_background, job.id, True)
-    return MediaJobResponse.model_validate(job)
+    if (job.total_segments or 0) == 0:
+        lesson = (
+            await session.execute(
+                select(TeachingLesson).where(TeachingLesson.id == job.lesson_id)
+            )
+        ).scalar_one_or_none()
+        profile = (
+            await session.execute(
+                select(StudentProfile).where(StudentProfile.user_id == current_user.id)
+            )
+        ).scalar_one_or_none()
+        job.status = "planning"
+        job.progress_pct = 5
+        job.current_stage = "Preparing your lesson"
+        job.error_message = None
+        job.error_code = None
+        await session.commit()
+        if lesson is not None:
+            background_tasks.add_task(
+                _run_auto_video_background,
+                job.id,
+                lesson.id,
+                lesson.topic,
+                _parse_class_level(profile.education_level) if profile else None,
+                getattr(profile.board, "value", None) if (profile and profile.board) else None,
+                None,
+                job.language,
+            )
+    else:
+        job.status = "queued"
+        job.current_stage = "Retrying video lesson"
+        job.error_message = None
+        job.error_code = None
+        await session.commit()
+        background_tasks.add_task(_run_job_in_background, job.id, True)
+    est_total, est_source = await _estimate_video_duration_sec(session, current_user.id)
+    return _enrich_job_response(job, est_total, est_source)
 
 
 # ─── Authenticated Media Listing & Streaming ──────────

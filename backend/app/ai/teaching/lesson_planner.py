@@ -9,7 +9,7 @@ from app.ai.teaching.teaching_context import TeachingContext
 
 LearningMode = Literal["basic_overview", "for_exam", "topic_mastery"]
 AnswerSource = Literal["document_only", "general_knowledge", "hybrid"]
-LanguageCode = Literal["en", "hi", "hinglish"]
+LanguageCode = Literal["en", "hi", "hinglish", "mr"]
 
 
 class LessonConcept(BaseModel):
@@ -123,7 +123,8 @@ def build_lesson_prompts(
         "Respond strictly with a single valid JSON object matching the requested schema. "
         "Never fabricate document citations or invent content missing from uploaded material. "
         "Distinguish document-supported statements from supplementary general knowledge. "
-        "Preserve technical terms clearly when writing in Hindi or Hinglish."
+        f"STRICT OUTPUT LANGUAGE REQUIREMENT: {context.language_instruction} "
+        "Never fall back to English when Hindi, Marathi, or Hinglish is requested."
     )
 
     schema_spec = """
@@ -162,6 +163,7 @@ def build_lesson_prompts(
     user_prompt = (
         f"Topic to teach: {topic}\n\n"
         f"STUDENT PROFILE:\n{context.to_prompt_summary()}\n\n"
+        f"REQUIRED OUTPUT LANGUAGE: {context.language_instruction}\n\n"
         f"{MODE_INSTRUCTIONS[mode]}{exam_section}{doc_section}\n"
         f"Return ONLY a valid JSON object containing EVERY key in this exact structure "
         f"(do NOT omit summary or suggested_next_topic):\n{schema_spec}"

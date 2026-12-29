@@ -70,6 +70,7 @@ class AssessmentService:
         lesson_id: UUID | None = None,
         subject_code: str | None = None,
         question_count: int = 5,
+        marks_per_question: int = 2,
         time_limit_minutes: int | None = None,
         language: str = "en",
     ) -> Assessment:
@@ -102,7 +103,10 @@ class AssessmentService:
             language=language,
             lesson_json=lesson.lesson_json if lesson else None,
             count=question_count,
+            marks_per_question=marks_per_question,
         )
+        for q in questions:
+            q.marks = float(max(1, min(5, int(marks_per_question))))
         total_marks = round(sum(q.marks for q in questions), 2)
 
         assessment = Assessment(

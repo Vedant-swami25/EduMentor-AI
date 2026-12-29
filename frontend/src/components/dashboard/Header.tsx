@@ -38,7 +38,7 @@ export default function Header({ title }: HeaderProps) {
 
   return (
     <header
-      className="sticky top-0 z-30 h-20 bg-white/85 dark:bg-[#0a0e14]/75 border-b border-surface-200 dark:border-white/[0.08]"
+      className="sticky top-0 z-30 h-20 bg-white/85 dark:bg-[#090a0d]/80 border-b border-surface-200 dark:border-white/[0.08]"
       style={{
         backdropFilter: "blur(20px)",
         WebkitBackdropFilter: "blur(20px)",

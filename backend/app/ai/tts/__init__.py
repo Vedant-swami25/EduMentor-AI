@@ -1,1 +1,1 @@
-"""Phase 3 TTS subsystem using Gemini 3.8 Flash TTS with strict Free Tier guards."""
+"""Local self-hosted TTS subsystem (Mithi v1 Edge, Apache-2.0, zero external APIs)."""

@@ -107,6 +107,7 @@ export interface StudentProfileCreatePayload {
   subjects?: string[];
   strong_subjects?: string[];
   weak_subjects?: string[];
+  additional_context?: string | null;
   theme_preference?: ThemePreference;
 }
 

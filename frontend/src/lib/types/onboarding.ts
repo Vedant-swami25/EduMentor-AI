@@ -23,6 +23,8 @@ export const OTHERS_STEPS: OnboardingStep[] = [OnboardingStep.CLASS_SELECTION];
 
 export interface OnboardingData {
   educationLevel: EducationLevel | null;
+  educationCategory?: string | null;
+  streamDetail?: string | null;
   board: Board | null;
   boardRegion: string | null;
   subjects: string[];
@@ -33,6 +35,8 @@ export interface OnboardingData {
 
 export const INITIAL_ONBOARDING_DATA: OnboardingData = {
   educationLevel: null,
+  educationCategory: null,
+  streamDetail: null,
   board: null,
   boardRegion: null,
   subjects: [],

@@ -174,7 +174,7 @@ export default function ProgressPage() {
                 },
                 {
                   label: "Study Materials",
-                  value: String(data.documents_count),
+                  value: `${data.documents_count} · ${data.videos_count ?? 0} videos`,
                 },
               ].map((stat) => (
                 <div key={stat.label} className="rounded-3xl glass-luxury glass-luxury-hover p-5">

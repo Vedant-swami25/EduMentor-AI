@@ -17,10 +17,14 @@ def compute_tts_cache_key(
     voice_id: str,
     model: str,
     style_hint: str = "",
+    norm_version: str = "",
 ) -> str:
     """Build deterministic cache key without storing raw student text in keys."""
     normalized = " ".join((text or "").lower().split())
-    payload = f"{model}|{voice_id}|{language.lower().strip()}|{style_hint.strip()}|{normalized}"
+    payload = (
+        f"{model}|{norm_version}|{voice_id}|{language.lower().strip()}|"
+        f"{style_hint.strip()}|{normalized}"
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 

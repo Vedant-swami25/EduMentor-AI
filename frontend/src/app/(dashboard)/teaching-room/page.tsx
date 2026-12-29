@@ -11,7 +11,7 @@
 import { Suspense, useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import Header from "@/components/dashboard/Header";
-import InteractiveCheckpoints from "@/components/teaching/InteractiveCheckpoints";
+import AutoTopicVideoPanel from "@/components/teaching/AutoTopicVideoPanel";
 import LessonConversationPanel from "@/components/teaching/LessonConversationPanel";
 import MediaTeacherPanel from "@/components/teaching/MediaTeacherPanel";
 import Button from "@/components/ui/Button";
@@ -81,14 +81,6 @@ const STATUS_BADGE: Record<TeachingDocument["status"], { label: string; cls: str
   failed: { label: "Processing Failed", cls: "bg-danger-50 text-danger-600 dark:bg-danger-950 dark:text-danger-400" },
 };
 
-const EXAMPLE_TOPICS = [
-  "Photosynthesis",
-  "Neural Networks",
-  "Probability",
-  "Newton's Laws",
-  "Operating Systems",
-];
-
 const MODE_OPTIONS: { value: LearningMode; label: string; desc: string }[] = [
   { value: "basic_overview", label: "Basic Overview", desc: "Clear intro, simple examples & summary" },
   { value: "for_exam", label: "For Exam", desc: "Definitions, formulas, practice & revision" },
@@ -99,6 +91,7 @@ const LANGUAGE_OPTIONS: { value: LanguageCode; label: string }[] = [
   { value: "en", label: "English" },
   { value: "hi", label: "Hindi" },
   { value: "hinglish", label: "Hinglish" },
+  { value: "mr", label: "Marathi" },
 ];
 
 const SOURCE_OPTIONS: { value: AnswerSource; label: string }[] = [
@@ -360,7 +353,7 @@ function TeachingRoomContent() {
     <>
       <Header title="Teaching Room" />
       <div className="px-4 md:px-6 py-6 md:py-8 max-w-6xl mx-auto space-y-6 animate-fade-in">
-        {/* Main Option Tabs */}
+        {/* Main Option Tabs: Option A (Upload Document) + Option B (Learn a Topic with integrated Video Lesson) */}
         <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <button
             type="button"
@@ -375,7 +368,7 @@ function TeachingRoomContent() {
               Option A
             </p>
             <h2 className="text-lg font-bold text-surface-900 dark:text-white">
-              Upload Document
+              Upload a Topic
             </h2>
             <p className="text-xs text-surface-500 dark:text-surface-400 mt-1">
               PDF, PPT, PPTX, DOCX, TXT, JPG, PNG · Stored privately in your account
@@ -398,12 +391,13 @@ function TeachingRoomContent() {
               Learn a Topic
             </h2>
             <p className="text-xs text-surface-500 dark:text-surface-400 mt-1">
-              Personalized 12-section lesson adapted to your class, board &amp; language
+              Pick a topic and start learning with a narrated video lesson &amp; captions
             </p>
           </button>
         </section>
 
-        {/* Shared Controls: Learning Mode + Language */}
+        {/* Shared Controls: shown for document-based lessons & Q&A */}
+        {tab === "document" && (
         <section className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {MODE_OPTIONS.map((m) => (
@@ -457,6 +451,20 @@ function TeachingRoomContent() {
             />
           )}
         </section>
+        )}
+
+        {/* Option B: Learn a Topic — One-Click Automatic Video Lesson */}
+        {tab === "topic" && (
+          <AutoTopicVideoPanel
+            initialTopic={topic}
+            onLessonReady={(readyLessonId, readyLang, readyTopic) => {
+              setActiveLessonId(readyLessonId);
+              setLanguage(readyLang);
+              setTopic(readyTopic);
+              setActiveLesson(null);
+            }}
+          />
+        )}
 
         {/* Option A: Upload Document */}
         {tab === "document" && (
@@ -742,39 +750,6 @@ function TeachingRoomContent() {
           </section>
         )}
 
-        {/* Option B: Learn a Topic */}
-        {tab === "topic" && (
-          <section className="rounded-2xl border border-surface-200 dark:border-surface-800 bg-white dark:bg-surface-900 p-6 space-y-4">
-            <Input
-              id="teaching-topic"
-              label="What topic do you want to learn?"
-              placeholder="e.g., Photosynthesis, Neural Networks, Probability…"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-            />
-            <div className="flex flex-wrap gap-2">
-              {EXAMPLE_TOPICS.map((ex) => (
-                <button
-                  key={ex}
-                  type="button"
-                  onClick={() => setTopic(ex)}
-                  className="px-3 py-1 rounded-full text-xs border border-surface-200 dark:border-surface-700 text-surface-600 dark:text-surface-300 hover:border-primary-400 cursor-pointer"
-                >
-                  {ex}
-                </button>
-              ))}
-            </div>
-            <Button
-              variant="primary"
-              size="lg"
-              isLoading={generating}
-              onClick={() => handleGenerateLesson()}
-            >
-              Generate Personalized Lesson
-            </Button>
-          </section>
-        )}
-
         {/* Errors */}
         {lessonError && (
           <div className="p-4 rounded-xl bg-danger-50 dark:bg-danger-950/60 border border-danger-200 dark:border-danger-600/40 text-sm text-danger-600 dark:text-danger-400">
@@ -997,7 +972,7 @@ function TeachingRoomContent() {
           </section>
         )}
 
-        {/* Follow-Up Teaching Chat, Guided Audio/Video Studio & Checkpoints */}
+        {/* Follow-Up Doubt Clarification (checkpoints are now integrated automatically inside the video lesson) */}
         {activeLessonId && (
           <>
             <LessonConversationPanel
@@ -1007,8 +982,9 @@ function TeachingRoomContent() {
               hasDocument={Boolean(selectedDoc)}
               formatError={formatStudentMessage}
             />
-            <MediaTeacherPanel lessonId={activeLessonId} language={language} />
-            <InteractiveCheckpoints lessonId={activeLessonId} language={language} />
+            {tab === "document" && (
+              <MediaTeacherPanel lessonId={activeLessonId} language={language} />
+            )}
           </>
         )}
       </div>

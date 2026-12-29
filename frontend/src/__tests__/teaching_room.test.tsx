@@ -38,12 +38,57 @@ vi.mock("@/lib/api/teaching", () => ({
   sendLessonMessage: (...args: unknown[]) => mockSendLessonMessage(...args),
 }));
 
+const mockListCheckpoints = vi.fn();
+const mockSubmitCheckpointAnswer = vi.fn();
+vi.mock("@/lib/api/learning", () => ({
+  listCheckpoints: (...args: unknown[]) => mockListCheckpoints(...args),
+  submitCheckpointAnswer: (...args: unknown[]) => mockSubmitCheckpointAnswer(...args),
+}));
+
+const mockGetStudentProfile = vi.fn();
+vi.mock("@/lib/api/learner", () => ({
+  getStudentProfile: () => mockGetStudentProfile(),
+}));
+
+const mockAutoGenerateTopicVideo = vi.fn();
+const mockGetTTSVoices = vi.fn();
+const mockListAvatarConfigs = vi.fn();
+vi.mock("@/lib/api/media", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api/media")>("@/lib/api/media");
+  return {
+    filterVoicesForLanguage: actual.filterVoicesForLanguage,
+    resolveVoiceSelection: actual.resolveVoiceSelection,
+    autoGenerateTopicVideo: (...args: unknown[]) => mockAutoGenerateTopicVideo(...args),
+    getTTSStatus: () => Promise.resolve({ status: "READY", configured: true, enabled: true, primary_model: "mithi-v1-edge", device: "cpu", languages: ["en"], voices_count: 1, local_inference: true, limits: { max_segment_chars: 400 } }),
+    getTTSVoices: () => mockGetTTSVoices(),
+    listAvatarConfigs: () => mockListAvatarConfigs(),
+    listLessonMedia: () => Promise.resolve({ videos: [] }),
+    createVideoJob: vi.fn(),
+    getVideoJob: vi.fn(),
+    cancelVideoJob: vi.fn(),
+    retryFailedVideoJob: vi.fn(),
+    fetchAuthenticatedMediaBlobUrl: vi.fn(),
+  };
+});
+
 describe("Phase 2 Teaching Room UI", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetDocumentStructure.mockResolvedValue([]);
     mockListLessonMessages.mockResolvedValue([]);
+    mockListCheckpoints.mockResolvedValue([]);
     mockSendLessonMessage.mockResolvedValue({ success: false, data: {}, error_code: "PROVIDER_ACCESS_DENIED" });
+    mockGetStudentProfile.mockResolvedValue({
+      education_level: "class_5",
+      board: "CBSE",
+      preferred_language: "en",
+    });
+    mockGetTTSVoices.mockResolvedValue([
+      { voice_id: "charvi", display_name: "Charvi — Warm Teacher", tone: "Warm", style_hint: "", recommended_languages: ["en"], gender_hint: "female" },
+    ]);
+    mockListAvatarConfigs.mockResolvedValue([
+      { id: "ananya_2d", display_name: "Ananya (Mentor)", engine_type: "2d_vector", description: "", recommended_voice_id: "charvi", style_json: {}, is_active: true },
+    ]);
     mockGetProvidersStatus.mockResolvedValue({
       primary_brain: "nvidia/nemotron-3-ultra-550b-a55b",
       providers: {
@@ -102,59 +147,206 @@ describe("Phase 2 Teaching Room UI", () => {
     }
   });
 
-  it("shows Exam Details input only in For Exam mode and generates a topic lesson", async () => {
+  it("removes Option C and triggers one-click Start Learning video lesson from Option B", async () => {
     mockGenerateTopicLesson.mockResolvedValue({
       success: true,
       grounded: false,
-      providers_used: ["nvidia:nvidia/nemotron-3-ultra-550b-a55b"],
+      providers_used: ["nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"],
       data: {
-        lesson_id: "lesson-1",
+        lesson_id: "notes-prob-5",
         lesson: {
-          lesson_title: "Photosynthesis Overview",
-          learning_objectives: ["Explain light energy conversion"],
-          prerequisite_knowledge: ["Plant cells"],
-          introduction: "Plants synthesize food using sunlight.",
-          main_concepts: [{ title: "Chlorophyll", explanation: "Absorbs light." }],
-          step_by_step_explanations: [{ step_number: 1, heading: "Capture", detail: "Sunlight enters leaf." }],
-          examples: ["Green leaves"],
-          real_world_applications: ["Agriculture"],
-          common_mistakes: ["Confusing respiration with photosynthesis"],
-          knowledge_check_questions: [{ question: "What pigment absorbs light?", options: ["Chlorophyll"], answer_hint: "Green" }],
-          summary: ["Light energy turns into glucose."],
-          suggested_next_topic: "Cellular Respiration",
+          lesson_title: "Probability Notes",
+          learning_objectives: ["Understand chance"],
+          prerequisite_knowledge: [],
+          introduction: "Probability measures chance.",
+          simple_explanation: "A coin has two equal sides.",
+          detailed_explanation: "Favorable outcomes divided by total outcomes.",
+          definitions: ["Probability: chance of an event."],
+          formulas: ["P(E) = Favorable / Total"],
+          main_concepts: [],
+          step_by_step_explanations: [],
+          examples: ["Coin toss = 1/2"],
+          real_world_applications: ["Weather"],
+          common_mistakes: [],
+          important_points: ["Ranges from 0 to 1"],
+          knowledge_check_questions: [],
+          summary: ["Probability is simple."],
+          suggested_next_topic: "Statistics",
         },
         sources: [],
+      },
+    });
+    mockAutoGenerateTopicVideo.mockResolvedValue({
+      lesson_id: "lesson-prob-5",
+      topic: "Probability",
+      lesson_title: "Understanding Probability for Class 5",
+      language: "en",
+      complexity: "simple",
+      is_broad_topic: false,
+      suggested_subtopics: [],
+      estimated_duration_sec: 120,
+      segment_count: 5,
+      job: {
+        id: "job-prob-1",
+        lesson_id: "lesson-prob-5",
+        status: "planning",
+        progress_pct: 5,
+        current_stage: "Preparing your lesson",
+        total_segments: 5,
+        voice_id: "charvi",
+        avatar_id: "ananya_2d",
+        language: "en",
+        failed_segment_ids_json: [],
+        output_video_ids_json: [],
+        metrics_json: {},
+        estimated_total_sec: 95,
+        estimated_remaining_sec: 95,
+        estimate_source: "historical",
       },
     });
 
     render(<TeachingRoomPage />);
 
+    // Option C must NOT exist anywhere
+    expect(screen.queryByText("Option C")).not.toBeInTheDocument();
+    expect(screen.queryByText("Generate Video")).not.toBeInTheDocument();
+
     // Switch to Option B: Learn a Topic
     fireEvent.click(screen.getByText("Learn a Topic"));
-    expect(screen.queryByLabelText(/Exam Details/i)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("For Exam"));
-    expect(screen.getByLabelText(/Exam Details/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Hinglish"));
-    fireEvent.change(screen.getByLabelText(/What topic do you want to learn/i), {
-      target: { value: "Photosynthesis" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Generate Personalized Lesson/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Photosynthesis Overview")).toBeInTheDocument();
-      expect(screen.getByText("Suggested Next Topic:")).toBeInTheDocument();
+      expect((screen.getByLabelText("Class") as HTMLSelectElement).value).toBe("5");
+      expect((screen.getByLabelText("Board") as HTMLSelectElement).value).toBe("CBSE");
+      expect((screen.getByLabelText("Language") as HTMLSelectElement).value).toBe("en");
     });
 
-    expect(mockGenerateTopicLesson).toHaveBeenCalledWith(
-      expect.objectContaining({
-        topic: "Photosynthesis",
-        mode: "for_exam",
-        language: "hinglish",
+    // Zero developer controls or manual checkpoint buttons visible
+    const body = document.body.textContent || "";
+    for (const forbidden of [
+      "Build Teaching Script",
+      "Teaching Script Segments",
+      "Generate Audio & Video",
+      "Start Checkpoints",
+      "Verify Your Understanding",
+      "INTERACTIVE CHECKPOINTS",
+      "FFmpeg",
+      "transcript",
+    ]) {
+      expect(body.toLowerCase()).not.toContain(forbidden.toLowerCase());
+    }
+
+    fireEvent.change(screen.getByLabelText(/What would you like to learn/i), {
+      target: { value: "Probability" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start Learning" }));
+
+    await waitFor(() => {
+      expect(mockGenerateTopicLesson).toHaveBeenCalledWith({
+        topic: "Probability",
+        mode: "basic_overview",
+        language: "en",
         answer_source: "general_knowledge",
-      })
-    );
+      });
+      expect(mockAutoGenerateTopicVideo).toHaveBeenCalledWith({
+        topic: "Probability",
+        class_level: 5,
+        board: "CBSE",
+        subject: null,
+        language: "en",
+        voice_id: "charvi",
+        avatar_id: "female_teacher_01",
+      });
+      // Notes appear IMMEDIATELY even while video is still generating
+      expect(screen.getByText("Notes Ready")).toBeInTheDocument();
+      expect(screen.getByText("Probability Notes")).toBeInTheDocument();
+      expect(screen.getByText("Preparing your lesson")).toBeInTheDocument();
+      expect(screen.getByText(/Estimated time remaining: 01:35/i)).toBeInTheDocument();
+    });
+  });
+
+  it("preserves ready notes when video fails and retries ONLY video without regenerating notes", async () => {
+    mockGenerateTopicLesson.mockResolvedValue({
+      success: true,
+      grounded: false,
+      providers_used: ["nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b"],
+      data: {
+        lesson_id: "notes-photo-1",
+        lesson: {
+          lesson_title: "Photosynthesis Study Notes",
+          learning_objectives: ["Understand sunlight role"],
+          prerequisite_knowledge: [],
+          introduction: "Plants make food.",
+          simple_explanation: "Sunlight + Water + CO2 make glucose.",
+          detailed_explanation: "Occurs inside chloroplasts.",
+          definitions: [],
+          formulas: [],
+          main_concepts: [],
+          step_by_step_explanations: [],
+          examples: [],
+          real_world_applications: [],
+          common_mistakes: [],
+          important_points: ["Releases oxygen"],
+          knowledge_check_questions: [],
+          summary: ["Green plants produce food."],
+          suggested_next_topic: "Respiration",
+        },
+        sources: [],
+      },
+    });
+    mockAutoGenerateTopicVideo
+      .mockRejectedValueOnce(new Error("Temporary video failure"))
+      .mockResolvedValueOnce({
+        lesson_id: "vid-photo-2",
+        topic: "Photosynthesis",
+        lesson_title: "Photosynthesis",
+        language: "en",
+        complexity: "normal",
+        is_broad_topic: false,
+        suggested_subtopics: [],
+        estimated_duration_sec: 120,
+        segment_count: 0,
+        job: {
+          id: "job-photo-retry",
+          lesson_id: "vid-photo-2",
+          status: "planning",
+          progress_pct: 5,
+          current_stage: "Preparing your lesson",
+          total_segments: 0,
+          voice_id: "charvi",
+          avatar_id: "ananya_2d",
+          language: "en",
+          failed_segment_ids_json: [],
+          output_video_ids_json: [],
+          metrics_json: {},
+          estimated_total_sec: 120,
+          estimated_remaining_sec: 120,
+          estimate_source: "approximate",
+        },
+      });
+
+    render(<TeachingRoomPage />);
+    fireEvent.click(screen.getByText("Learn a Topic"));
+    fireEvent.change(screen.getByLabelText(/What would you like to learn/i), {
+      target: { value: "Photosynthesis" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start Learning" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Notes Ready")).toBeInTheDocument();
+      expect(screen.getByText("Photosynthesis Study Notes")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Retry Video" })).toBeInTheDocument();
+    });
+
+    expect(mockGenerateTopicLesson).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Retry Video" }));
+
+    await waitFor(() => {
+      expect(mockAutoGenerateTopicVideo).toHaveBeenCalledTimes(2);
+      // Notes MUST NOT be regenerated when retrying video!
+      expect(mockGenerateTopicLesson).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Photosynthesis Study Notes")).toBeInTheDocument();
+      expect(screen.getByText(/Estimated time remaining: 02:00/i)).toBeInTheDocument();
+    });
   });
 
   it("shows friendly document status, Learn This Topic, teaching-first sections, and preserves follow-up question on error", async () => {

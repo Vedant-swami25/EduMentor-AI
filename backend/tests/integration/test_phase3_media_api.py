@@ -176,7 +176,13 @@ async def test_phase3_media_pipeline_streaming_caching_and_isolation(
 
     avatars = await client.get("/api/v1/teaching/avatar/configs", headers=hdr_a)
     assert avatars.status_code == 200
-    assert {a["id"] for a in avatars.json()} >= {"ananya_2d", "arjun_2d"}
+    assert {a["id"] for a in avatars.json()} >= {
+        "female_teacher_01",
+        "male_teacher_01",
+        "male_teacher_02",
+        "female_teacher_02",
+        "teacher_05",
+    }
 
     # 3. Generate Phase 2 lesson & build Phase 3 teaching script
     lres = await client.post(

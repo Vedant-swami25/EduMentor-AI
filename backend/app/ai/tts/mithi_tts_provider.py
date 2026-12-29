@@ -133,10 +133,26 @@ def _load_mithi_engine(model_dir: Path, device: str, threads: int) -> Any:
         return instance
 
 
+def warmup_mithi_engine(
+    model_dir: Path | None = None,
+    device: str | None = None,
+    threads: int | None = None,
+) -> bool:
+    """Pre-load the Mithi v1 Edge singleton so the first video skips cold init."""
+    target_dir = model_dir or _resolve_model_dir()
+    if not (target_dir / "run.py").is_file():
+        return False
+    resolved_dev = _resolve_device(device or settings.TTS_DEVICE)
+    _load_mithi_engine(target_dir, resolved_dev, threads if threads is not None else settings.TTS_THREADS)
+    return True
+
+
 def normalize_lang_for_mithi(language: str) -> str:
     low = (language or "en").lower().strip()
     if low == "hinglish":
-        # Mithi's Hindi frontend handles embedded Latin runs via en G2P automatically
+        # Hinglish Hindi words are normalized to Devanagari before synthesis so
+        # Mithi's Hindi frontend routes them to espeak-ng hi while keeping English
+        # academic terms in Latin script for English G2P.
         return "hi"
     if low in SUPPORTED_MITHI_LANGS:
         return low
@@ -213,10 +229,13 @@ class MithiLocalTTSProvider:
                 "Run scripts/download_models.py."
             )
 
+        from app.ai.tts.voice_registry import get_default_voice_for_language
+
         lang_code = normalize_lang_for_mithi(language)
-        voice = (voice_id or settings.TTS_DEFAULT_VOICE).lower().strip()
+        default_for_lang = get_default_voice_for_language(language)
+        voice = (voice_id or default_for_lang).lower().strip()
         if voice not in MITHI_VOICES:
-            voice = settings.TTS_DEFAULT_VOICE if settings.TTS_DEFAULT_VOICE in MITHI_VOICES else "charvi"
+            voice = default_for_lang if default_for_lang in MITHI_VOICES else "charvi"
 
         device = _resolve_device(self._requested_device)
         engine = _load_mithi_engine(self._model_dir, device=device, threads=self._threads)

@@ -4,6 +4,8 @@
 #   - STORAGE_HOST_DIR     (default ./storage) -> /app/storage
 # Set secrets ONLY in root .env (never baked into images).
 
+name: edumentor
+
 services:
   backend:
     build:

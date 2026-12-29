@@ -56,6 +56,7 @@ class TextbookService:
         }
         books_added = 0
         now = utcnow()
+        books_with_chapters: list[tuple[Textbook, list[dict]]] = []
         for item in INITIAL_TEXTBOOKS:
             key = (item["source_code"], item["external_key"])
             if key in existing_books:
@@ -64,25 +65,29 @@ class TextbookService:
             payload = {k: v for k, v in item.items() if k != "chapters"}
             book = Textbook(**payload, metadata_verified_at=now, last_checked_at=now)
             self.session.add(book)
-            await self.session.flush()
-            for ch in chapters:
-                self.session.add(
-                    TextbookChapter(
-                        textbook_id=book.id,
-                        chapter_number=ch["chapter_number"],
-                        title=ch["title"],
-                        description=ch.get("description"),
-                        topics_json=list(ch.get("topics") or []),
-                        official_chapter_url=ch.get("official_chapter_url"),
-                        start_page=ch.get("start_page"),
-                        is_sample=bool(ch.get("is_sample", False)),
-                    )
-                )
+            if chapters:
+                books_with_chapters.append((book, chapters))
             existing_books[key] = book
             books_added += 1
 
         if books_added:
             await self.session.flush()
+            for book, chapters in books_with_chapters:
+                for ch in chapters:
+                    self.session.add(
+                        TextbookChapter(
+                            textbook_id=book.id,
+                            chapter_number=ch["chapter_number"],
+                            title=ch["title"],
+                            description=ch.get("description"),
+                            topics_json=list(ch.get("topics") or []),
+                            official_chapter_url=ch.get("official_chapter_url"),
+                            start_page=ch.get("start_page"),
+                            is_sample=bool(ch.get("is_sample", False)),
+                        )
+                    )
+            if books_with_chapters:
+                await self.session.flush()
         return sources_added, books_added
 
     async def list_sources(

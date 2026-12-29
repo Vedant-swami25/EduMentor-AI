@@ -55,7 +55,7 @@ export default function LandingPage() {
               </svg>
             </div>
             <span className="font-serif text-xl font-semibold tracking-tight">
-              EduMentor<span className="gold-text-gradient">AI</span>
+              Edumentor <span className="gold-text-gradient">AI</span>
             </span>
           </Link>
 

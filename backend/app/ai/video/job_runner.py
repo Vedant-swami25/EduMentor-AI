@@ -13,13 +13,17 @@ import io
 import shutil
 import time
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.avatar.avatar_registry import ensure_default_avatars, get_avatar_preset
+from app.ai.avatar.avatar_registry import (
+    ensure_default_avatars,
+    select_teacher_for_lesson,
+)
 from app.ai.providers.base_provider import ProviderError, ProviderNotConfiguredError
 from app.ai.tts.mithi_tts_provider import MithiLocalTTSProvider
 from app.ai.tts.tts_service import TTSService
@@ -42,6 +46,8 @@ from app.services.storage.paths import build_generated_key
 
 logger = get_logger("media_job_runner")
 
+STALE_JOB_TIMEOUT_SECONDS = 600  # 10 min safety TTL prevents forever-stuck queued jobs
+
 ACTIVE_JOB_STATUSES = frozenset(
     {
         "queued",
@@ -54,6 +60,17 @@ ACTIVE_JOB_STATUSES = frozenset(
 )
 
 
+def _is_job_stale(job: MediaGenerationJob, max_age_sec: int = STALE_JOB_TIMEOUT_SECONDS) -> bool:
+    if job.status not in ACTIVE_JOB_STATUSES:
+        return False
+    ref = job.updated_at or job.created_at
+    if ref is None:
+        return False
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - ref > timedelta(seconds=max_age_sec)
+
+
 def compute_job_request_key(
     lesson_id: UUID, voice_id: str, avatar_id: str, language: str
 ) -> str:
@@ -61,17 +78,12 @@ def compute_job_request_key(
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-async def build_and_persist_lesson_script(
+async def persist_teaching_script_segments(
     session: AsyncSession,
     lesson: TeachingLesson,
-) -> tuple[TeachingScript, list[LessonSegment]]:
-    """Build (or rebuild) structured ``LessonSegment`` rows from a Phase 2 ``TeachingLesson``."""
-    script = build_script_from_lesson(
-        lesson_json=lesson.lesson_json,
-        language=lesson.language,
-        sources_json=lesson.sources_json,
-        max_part_seconds=settings.VIDEO_MAX_SEGMENT_SECONDS,
-    )
+    script: TeachingScript,
+) -> list[LessonSegment]:
+    """Replace and persist ``LessonSegment`` rows from a validated ``TeachingScript``."""
     await session.execute(
         delete(LessonSegment).where(LessonSegment.lesson_id == lesson.id)
     )
@@ -100,6 +112,21 @@ async def build_and_persist_lesson_script(
         session.add(row)
         rows.append(row)
     await session.flush()
+    return rows
+
+
+async def build_and_persist_lesson_script(
+    session: AsyncSession,
+    lesson: TeachingLesson,
+) -> tuple[TeachingScript, list[LessonSegment]]:
+    """Build (or rebuild) structured ``LessonSegment`` rows from a Phase 2 ``TeachingLesson``."""
+    script = build_script_from_lesson(
+        lesson_json=lesson.lesson_json,
+        language=lesson.language,
+        sources_json=lesson.sources_json,
+        max_part_seconds=settings.VIDEO_MAX_SEGMENT_SECONDS,
+    )
+    rows = await persist_teaching_script_segments(session, lesson, script)
     return script, rows
 
 
@@ -126,9 +153,14 @@ class MediaJobRunner:
         avatar_id: str,
         language: str,
     ) -> tuple[MediaGenerationJob, bool]:
-        """Prevent duplicate active jobs for the exact same lesson/voice/avatar/language."""
+        """Prevent duplicate active jobs while auto-recovering stale stuck jobs."""
         await ensure_default_avatars(self.session)
-        req_key = compute_job_request_key(lesson.id, voice_id, avatar_id, language)
+        chosen_avatar = select_teacher_for_lesson(
+            subject=getattr(lesson, "subject", None),
+            topic=lesson.topic,
+            preferred_avatar_id=avatar_id,
+        )
+        req_key = compute_job_request_key(lesson.id, voice_id, chosen_avatar.id, language)
         existing = (
             await self.session.execute(
                 select(MediaGenerationJob)
@@ -142,7 +174,15 @@ class MediaJobRunner:
             )
         ).scalar_one_or_none()
         if existing is not None:
-            return existing, True
+            if _is_job_stale(existing):
+                logger.warning("stale_media_job_recovered", job_id=str(existing.id), status=existing.status)
+                existing.status = "failed"
+                existing.current_stage = "Video generation timed out"
+                existing.error_code = "STALE_JOB_TIMEOUT"
+                existing.error_message = "The previous video request took too long and was stopped. Please try again."
+                await self.session.flush()
+            else:
+                return existing, True
 
         job = MediaGenerationJob(
             user_id=user_id,
@@ -150,9 +190,9 @@ class MediaJobRunner:
             request_key=req_key,
             status="queued",
             progress_pct=0,
-            current_stage="Queued",
+            current_stage="Preparing your lesson",
             voice_id=voice_id,
-            avatar_id=get_avatar_preset(avatar_id).id,
+            avatar_id=chosen_avatar.id,
             language=language,
         )
         self.session.add(job)
@@ -190,7 +230,7 @@ class MediaJobRunner:
             if await self._is_cancelled(job):
                 return job
             job.status = "planning"
-            job.current_stage = "Planning lesson segments"
+            job.current_stage = "Understanding the topic"
             job.progress_pct = 8
             job.error_message = None
             job.error_code = None
@@ -209,7 +249,7 @@ class MediaJobRunner:
             )
             if not segments:
                 job.status = "script_generation"
-                job.current_stage = "Generating teaching script"
+                job.current_stage = "Creating your teacher's explanation"
                 job.progress_pct = 15
                 await self.session.flush()
                 _, segments = await build_and_persist_lesson_script(self.session, lesson)
@@ -219,7 +259,7 @@ class MediaJobRunner:
 
             # 2. Segment-wise local TTS audio generation (with cache)
             job.status = "audio_generation"
-            job.current_stage = "Generating narration audio"
+            job.current_stage = "Preparing voice narration"
             job.progress_pct = 25
             await self.session.flush()
 
@@ -231,7 +271,7 @@ class MediaJobRunner:
                 if await self._is_cancelled(job):
                     return job
                 job.current_segment_idx = idx
-                job.current_stage = f"Narration segment {idx + 1}/{len(segments)}"
+                job.current_stage = "Preparing voice narration"
                 job.progress_pct = 25 + int((idx / max(1, len(segments))) * 35)
                 await self.session.flush()
 
@@ -300,12 +340,40 @@ class MediaJobRunner:
                 await self.session.flush()
                 return job
 
-            # 3. Pre-render educational diagram PNGs & prepare avatar rendering
+            # 3. Sync checkpoint timestamps with EXACT measured audio durations
+            #    and pre-render educational diagram PNGs
             if await self._is_cancelled(job):
                 return job
             job.status = "avatar_rendering"
-            job.current_stage = "Rendering diagrams & AI teacher avatar"
+            job.current_stage = "Creating lesson visuals"
             job.progress_pct = 65
+            await self.session.flush()
+
+            from app.db.models.phase4 import LearningCheckpoint
+
+            seg_end_timestamps: dict[UUID, float] = {}
+            part_elapsed: dict[int, float] = defaultdict(float)
+            pause_sec = 0.18
+            for idx, seg in enumerate(segments):
+                audio_asset, _ = audio_by_seg_id[seg.id]
+                seg_end = part_elapsed[seg.part_number] + float(audio_asset.duration_sec or 0.0)
+                seg_end_timestamps[seg.id] = max(2.0, round(seg_end - 0.5, 1))
+                next_same_part = (
+                    idx + 1 < len(segments) and segments[idx + 1].part_number == seg.part_number
+                )
+                part_elapsed[seg.part_number] = seg_end + (pause_sec if next_same_part else 0.0)
+
+            existing_cps = (
+                await self.session.execute(
+                    select(LearningCheckpoint).where(
+                        LearningCheckpoint.lesson_id == lesson.id,
+                        LearningCheckpoint.user_id == job.user_id,
+                    )
+                )
+            ).scalars().all()
+            for cp in existing_cps:
+                if cp.segment_id is not None and cp.segment_id in seg_end_timestamps:
+                    cp.timestamp_sec = seg_end_timestamps[cp.segment_id]
             await self.session.flush()
 
             parts_map: dict[int, list[RenderSegmentInput]] = defaultdict(list)
@@ -319,6 +387,7 @@ class MediaJobRunner:
                     title=seg.title,
                     payload=seg.visual_payload_json,
                     subject_tag=lesson.topic[:28],
+                    language=job.language,
                 )
                 dbuf = io.BytesIO()
                 diag_img.save(dbuf, format="PNG")
@@ -340,6 +409,7 @@ class MediaJobRunner:
                         duration_sec=audio_asset.duration_sec,
                         viseme_timeline=list(audio_asset.viseme_timeline_json or []),
                         subject_tag=lesson.topic[:28],
+                        language=job.language,
                     )
                 )
 
@@ -347,7 +417,7 @@ class MediaJobRunner:
             if await self._is_cancelled(job):
                 return job
             job.status = "video_composition"
-            job.current_stage = "Composing 16:9 MP4 video with FFmpeg"
+            job.current_stage = "Bringing everything together"
             job.progress_pct = 80
             await self.session.flush()
 
@@ -417,7 +487,7 @@ class MediaJobRunner:
 
             elapsed = round(time.monotonic() - started_at, 2)
             job.status = "completed"
-            job.current_stage = "Completed"
+            job.current_stage = "Your video lesson is ready!"
             job.progress_pct = 100
             job.failed_segment_ids_json = []
             job.output_video_ids_json = video_ids
@@ -425,7 +495,7 @@ class MediaJobRunner:
                 "render_wall_sec": elapsed,
                 "total_video_duration_sec": round(total_video_sec, 2),
                 "total_parts": total_parts,
-                "avatar_engine": "2d_vector_cpu",
+                "avatar_engine": "animated_human_2d_cpu",
                 "vram_used_mb": 0,
             }
             await self.session.flush()

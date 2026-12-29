@@ -82,7 +82,6 @@ export default function LessonConversationPanel({
       const asset = await previewTTSVoice({
         text: snippet,
         language,
-        voice_id: "charvi",
       });
       const blobUrl = await fetchAuthenticatedMediaBlobUrl(
         `/api/v1/teaching/media/audio/${asset.id}`

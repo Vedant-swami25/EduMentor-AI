@@ -60,10 +60,10 @@ const iconMap: Record<ToastType, ReactNode> = {
 };
 
 const bgMap: Record<ToastType, string> = {
-  success: "bg-accent-50 border-accent-200",
-  error: "bg-danger-50 border-danger-200",
-  info: "bg-primary-50 border-primary-200",
-  warning: "bg-warning-50 border-warning-400",
+  success: "bg-white dark:bg-[#111216] border-emerald-300 dark:border-emerald-500/35",
+  error: "bg-white dark:bg-[#111216] border-danger-300 dark:border-danger-500/40",
+  info: "bg-white dark:bg-[#111216] border-[#d4af37]/40 dark:border-[#d4af37]/35",
+  warning: "bg-white dark:bg-[#111216] border-amber-300 dark:border-amber-500/40",
 };
 
 function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: (id: string) => void }) {
@@ -93,7 +93,7 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: (id: string) =
       `}
     >
       <span className="flex-shrink-0 mt-0.5">{iconMap[toast.type]}</span>
-      <p className="text-sm text-surface-800 flex-1">{toast.message}</p>
+      <p className="text-sm text-surface-900 dark:text-white flex-1">{toast.message}</p>
       <button
         onClick={() => {
           setIsVisible(false);

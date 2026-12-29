@@ -8,18 +8,18 @@
    ============================================ */
 
 @theme {
-  /* Primary — Indigo/Violet */
-  --color-primary-50: oklch(0.97 0.02 270);
-  --color-primary-100: oklch(0.93 0.04 270);
-  --color-primary-200: oklch(0.87 0.08 270);
-  --color-primary-300: oklch(0.78 0.12 270);
-  --color-primary-400: oklch(0.68 0.17 270);
-  --color-primary-500: oklch(0.58 0.22 270);
-  --color-primary-600: oklch(0.50 0.22 270);
-  --color-primary-700: oklch(0.44 0.20 270);
-  --color-primary-800: oklch(0.37 0.16 270);
-  --color-primary-900: oklch(0.30 0.12 270);
-  --color-primary-950: oklch(0.22 0.10 270);
+  /* Primary — Refined Luxury Gold (replaces legacy indigo/violet) */
+  --color-primary-50: #fcf8eb;
+  --color-primary-100: #f6ecc9;
+  --color-primary-200: #ebd691;
+  --color-primary-300: #dfbe5e;
+  --color-primary-400: #e5c65c;
+  --color-primary-500: #d4af37;
+  --color-primary-600: #b8921f;
+  --color-primary-700: #9c7a16;
+  --color-primary-800: #785d10;
+  --color-primary-900: #59440c;
+  --color-primary-950: #2b2106;
 
   /* Accent — Emerald */
   --color-accent-50: oklch(0.97 0.02 160);
@@ -51,23 +51,25 @@
   --color-danger-600: oklch(0.50 0.22 15);
   --color-danger-950: oklch(0.24 0.07 15);
 
-  /* Surface — Slate */
-  --color-surface-50: oklch(0.98 0.003 265);
-  --color-surface-100: oklch(0.96 0.005 265);
-  --color-surface-200: oklch(0.92 0.008 265);
-  --color-surface-300: oklch(0.87 0.012 260);
-  --color-surface-400: oklch(0.70 0.015 260);
-  --color-surface-500: oklch(0.55 0.015 260);
-  --color-surface-600: oklch(0.45 0.015 260);
-  --color-surface-700: oklch(0.37 0.015 260);
-  --color-surface-800: oklch(0.28 0.015 265);
-  --color-surface-900: oklch(0.21 0.015 265);
-  --color-surface-950: oklch(0.14 0.015 270);
+  /* Surface — Warm Obsidian / Neutral Slate (eliminates blue-indigo cast) */
+  --color-surface-50: #f9f8f5;
+  --color-surface-100: #f2f0ea;
+  --color-surface-200: #e4e0d5;
+  --color-surface-300: #cfcabd;
+  --color-surface-400: #9c9688;
+  --color-surface-500: #6e6a61;
+  --color-surface-600: #524f49;
+  --color-surface-700: #3a3833;
+  --color-surface-800: #232220;
+  --color-surface-900: #151413;
+  --color-surface-950: #0a0a0b;
 
   /* Dark Luxury Palette */
-  --color-luxury-navy: #0a0e14;
+  --color-luxury-navy: #090a0d;
+  --color-luxury-surface: #111216;
   --color-luxury-gold: #d4af37;
-  --color-luxury-gold-light: #f9d976;
+  --color-luxury-gold-light: #f3d678;
+  --color-luxury-gold-deep: #b8921f;
 
   /* Typography */
   --font-sans: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -198,8 +200,8 @@
 
 @utility gold-mesh-hero {
   background:
-    radial-gradient(circle at 80% 20%, rgba(212, 175, 55, 0.15) 0%, transparent 40%),
-    radial-gradient(circle at 20% 80%, rgba(99, 102, 241, 0.10) 0%, transparent 40%);
+    radial-gradient(circle at 82% 18%, rgba(212, 175, 55, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 18% 82%, rgba(212, 175, 55, 0.06) 0%, transparent 40%);
 }
 
 @utility stagger-in {
@@ -255,7 +257,7 @@
 }
 
 @utility gradient-primary {
-  background: linear-gradient(135deg, var(--color-primary-500), var(--color-primary-700));
+  background: linear-gradient(135deg, #d4af37 0%, #f3d678 50%, #b8921f 100%);
 }
 
 @utility gradient-accent {
@@ -263,11 +265,14 @@
 }
 
 @utility gradient-hero {
-  background: linear-gradient(135deg, var(--color-primary-600) 0%, var(--color-primary-800) 50%, var(--color-surface-950) 100%);
+  background:
+    radial-gradient(circle at 80% 15%, rgba(212, 175, 55, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 15% 85%, rgba(212, 175, 55, 0.07) 0%, transparent 42%),
+    linear-gradient(180deg, #0b0c10 0%, #07080a 100%);
 }
 
 @utility text-gradient {
-  background: linear-gradient(135deg, var(--color-primary-400), var(--color-accent-400));
+  background: linear-gradient(135deg, #d4af37 0%, #f3d678 50%, #d4af37 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;

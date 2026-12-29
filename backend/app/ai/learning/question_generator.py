@@ -35,8 +35,10 @@ class QuestionGenerator:
         language: str,
         lesson_json: dict[str, Any] | None = None,
         count: int = 5,
+        marks_per_question: int = 2,
         use_llm: bool = True,
     ) -> list[GeneratedQuestion]:
+        fixed_marks = float(max(1, min(5, int(marks_per_question))))
         if use_llm and self.registry.nvidia.is_configured:
             try:
                 level_desc = (
@@ -45,23 +47,26 @@ class QuestionGenerator:
                     else education_level.replace("class_", "Class ")
                 )
                 system_prompt = (
-                    "You are EduMentorAI's assessment designer powered by Nemotron 3 Ultra. "
+                    "You are an expert school and college assessment designer. "
                     "Strictly match the student's grade level — never give college-level questions to school students. "
+                    "Include a balanced mix of conceptual, theory, explanation-based, application-based, numerical (where relevant), "
+                    "and short-answer questions. NEVER generate only one-word or recall-only questions. "
                     "Return JSON ONLY."
                 )
                 prompt = (
                     f"Topic: {topic}\nStudent Level: {level_desc} ({board or 'General'})\n"
                     f"Mode: {learning_mode}\nDifficulty: {difficulty}\nLanguage: {language}\n"
-                    f"Question Count: {count}\n"
-                    'Return JSON: {"questions": [{"question_type": "mcq|true_false|fill_blank|short_text|numerical|formula|conceptual_reasoning", '
+                    f"Question Count: {count}\nMarks Per Question: {int(fixed_marks)}\n"
+                    'Return JSON: {"questions": [{"question_type": "conceptual_reasoning|short_text|explanation|application|numerical|formula|mcq", '
                     '"question_text": "string", "options": ["string"], "expected_answer": "string", '
-                    '"rubric": "string", "concept_label": "string", "marks": number}]}'
+                    f'"rubric": "string", "concept_label": "string", "marks": {int(fixed_marks)}}}]}}'
                 )
+                max_tok = min(4096, 900 + count * 130)
                 resp = await self.registry.nvidia.generate(
                     prompt=prompt,
                     system_prompt=system_prompt,
                     temperature=0.35,
-                    max_tokens=1600,
+                    max_tokens=max_tok,
                     json_mode=True,
                 )
                 data = extract_json_object(resp.text)
@@ -71,9 +76,9 @@ class QuestionGenerator:
                         question_text=str(q["question_text"]),
                         options=[str(o) for o in (q.get("options") or [])],
                         expected_answer=str(q.get("expected_answer") or ""),
-                        rubric=str(q.get("rubric") or "Conceptual accuracy"),
+                        rubric=str(q.get("rubric") or "Conceptual accuracy and clear reasoning"),
                         concept_label=str(q.get("concept_label") or topic),
-                        marks=float(q.get("marks") or 1.0),
+                        marks=fixed_marks,
                     )
                     for q in (data.get("questions") or [])
                     if q.get("question_text")

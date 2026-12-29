@@ -2,8 +2,13 @@
 .env
 .env.*
 !.env.example
+!backend/.env.example
+!frontend/.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+secrets/
 
 # Python
 __pycache__/
@@ -32,19 +37,33 @@ test-results/
 *.tsbuildinfo
 next-env.d.ts
 
-# Local Storage / Media / SQLite
+# Local Storage, Media, Model Weights & Database Dumps
 storage/uploads/*
 storage/temporary/*
+models/
+avatars/
 *.mp4
 *.wav
 *.webm
+*.mp3
 *.db
 *.sqlite
 *.sqlite3
+*.dump
+*.sql.gz
+*.safetensors
+*.onnx
+*.pt
+*.pth
+*.bin
+*.task
 
-# IDE & OS
+# IDE, OS & Temporary Logs
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 *.log
+*.tmp
+*.bak
+scratch/

@@ -84,9 +84,33 @@ class AvatarConfigResponse(BaseModel):
 
 class CreateVideoJobRequest(BaseModel):
     lesson_id: UUID
-    voice_id: str = Field(default="charvi", max_length=64)
+    voice_id: str | None = Field(default=None, max_length=64)
     avatar_id: str = Field(default="ananya_2d", max_length=64)
     language: str | None = Field(default=None, max_length=20)
+
+
+class AutoGenerateVideoRequest(BaseModel):
+    topic: str = Field(min_length=2, max_length=200)
+    class_level: int | None = Field(default=None, ge=1, le=12)
+    board: str | None = Field(default=None, max_length=40)
+    subject: str | None = Field(default=None, max_length=80)
+    language: str | None = Field(default=None, max_length=20)
+    voice_id: str | None = Field(default=None, max_length=64)
+    avatar_id: str = Field(default="ananya_2d", max_length=64)
+
+
+class AutoGenerateVideoResponse(BaseModel):
+    lesson_id: UUID
+    topic: str
+    lesson_title: str
+    language: str
+    complexity: str
+    is_broad_topic: bool = False
+    broad_topic_note: str | None = None
+    suggested_subtopics: list[str] = Field(default_factory=list)
+    estimated_duration_sec: float
+    segment_count: int
+    job: "MediaJobResponse"
 
 
 class MediaJobResponse(BaseModel):
@@ -109,6 +133,9 @@ class MediaJobResponse(BaseModel):
     error_code: str | None = None
     cancel_requested: bool
     is_duplicate: bool = False
+    estimated_total_sec: int | None = None
+    estimated_remaining_sec: int | None = None
+    estimate_source: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -119,5 +146,5 @@ class TTSPreviewRequest(BaseModel):
         min_length=2,
         max_length=300,
     )
-    voice_id: str = Field(default="charvi", max_length=64)
+    voice_id: str | None = Field(default=None, max_length=64)
     language: str = Field(default="en", max_length=20)

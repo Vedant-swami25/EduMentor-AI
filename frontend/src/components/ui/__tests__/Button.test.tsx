@@ -11,7 +11,7 @@ describe("Button", () => {
   it("applies variant classes", () => {
     render(<Button variant="primary">Primary</Button>);
     const button = screen.getByRole("button");
-    expect(button).toHaveClass("bg-primary-600");
+    expect(button).toHaveClass("gold-gradient");
   });
 
   it("applies size classes", () => {

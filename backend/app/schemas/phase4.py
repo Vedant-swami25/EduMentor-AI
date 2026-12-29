@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class CheckpointPublicResponse(BaseModel):
-    """Student-safe checkpoint view (never leaks expected_answer!)."""
+    """Student-safe checkpoint view (never leaks expected_answer before answering!)."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -23,12 +23,19 @@ class CheckpointPublicResponse(BaseModel):
     difficulty: str
     max_marks: float
     required: bool
+    # Persisted student progress (populated on GET so page reloads never lose progress)
+    answered: bool = False
+    latest_answer: str | None = None
+    correctness_status: str | None = None
+    feedback: str | None = None
+    correct_explanation: str | None = None
 
 
 class SubmitCheckpointRequest(BaseModel):
     checkpoint_id: UUID
     answer_text: str = Field(..., max_length=4000)
     language: str = Field(default="en", max_length=20)
+    prevent_duplicate: bool = False
 
 
 class StandaloneEvaluateRequest(BaseModel):
@@ -54,9 +61,15 @@ class CreateAssessmentRequest(BaseModel):
     difficulty: str = Field(default="medium", max_length=20)
     lesson_id: UUID | None = None
     subject_code: str | None = Field(default=None, max_length=64)
-    question_count: int = Field(default=5, ge=1, le=20)
+    question_count: int = Field(default=5, ge=5, le=25)
+    marks_per_question: int = Field(default=2, ge=1, le=5)
     time_limit_minutes: int | None = Field(default=None, ge=1, le=180)
     language: str = Field(default="en", max_length=20)
+
+    def validate_count_step(self) -> int:
+        if self.question_count not in {5, 10, 15, 20, 25}:
+            raise ValueError("Number of questions must be 5, 10, 15, 20, or 25.")
+        return self.question_count
 
 
 class AssessmentQuestionPublic(BaseModel):

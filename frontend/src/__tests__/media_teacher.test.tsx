@@ -11,26 +11,27 @@ vi.mock("@/components/ui/Toast", () => ({
 const mockGetTTSStatus = vi.fn();
 const mockGetTTSVoices = vi.fn();
 const mockListAvatarConfigs = vi.fn();
-const mockGetLessonSegments = vi.fn();
 const mockListLessonMedia = vi.fn();
-const mockBuildLessonScript = vi.fn();
 const mockCreateVideoJob = vi.fn();
 
-vi.mock("@/lib/api/media", () => ({
-  getTTSStatus: () => mockGetTTSStatus(),
-  getTTSVoices: (...args: unknown[]) => mockGetTTSVoices(...args),
-  listAvatarConfigs: () => mockListAvatarConfigs(),
-  getLessonSegments: (...args: unknown[]) => mockGetLessonSegments(...args),
-  listLessonMedia: (...args: unknown[]) => mockListLessonMedia(...args),
-  buildLessonScript: (...args: unknown[]) => mockBuildLessonScript(...args),
-  createVideoJob: (...args: unknown[]) => mockCreateVideoJob(...args),
-  getVideoJob: vi.fn(),
-  cancelVideoJob: vi.fn(),
-  retryFailedVideoJob: vi.fn(),
-  fetchAuthenticatedMediaBlobUrl: vi.fn(),
-}));
+vi.mock("@/lib/api/media", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api/media")>("@/lib/api/media");
+  return {
+    filterVoicesForLanguage: actual.filterVoicesForLanguage,
+    resolveVoiceSelection: actual.resolveVoiceSelection,
+    getTTSStatus: () => mockGetTTSStatus(),
+    getTTSVoices: (...args: unknown[]) => mockGetTTSVoices(...args),
+    listAvatarConfigs: () => mockListAvatarConfigs(),
+    listLessonMedia: (...args: unknown[]) => mockListLessonMedia(...args),
+    createVideoJob: (...args: unknown[]) => mockCreateVideoJob(...args),
+    getVideoJob: vi.fn(),
+    cancelVideoJob: vi.fn(),
+    retryFailedVideoJob: vi.fn(),
+    fetchAuthenticatedMediaBlobUrl: vi.fn(),
+  };
+});
 
-describe("Phase 3 MediaTeacherPanel", () => {
+describe("Video Lesson Player (Student-Facing)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTTSStatus.mockResolvedValue({
@@ -49,54 +50,42 @@ describe("Phase 3 MediaTeacherPanel", () => {
       { voice_id: "charvi", display_name: "Charvi — Warm Teacher", tone: "Warm", style_hint: "", recommended_languages: ["en", "hi", "mr"], gender_hint: "female" },
     ]);
     mockListAvatarConfigs.mockResolvedValue([
-      { id: "ananya_2d", display_name: "Ananya (2D Mentor)", engine_type: "2d_vector", description: "", recommended_voice_id: "charvi", style_json: {}, is_active: true },
+      { id: "ananya_2d", display_name: "Ananya (Mentor)", engine_type: "2d_vector", description: "", recommended_voice_id: "charvi", style_json: {}, is_active: true },
     ]);
-    mockGetLessonSegments.mockResolvedValue([]);
     mockListLessonMedia.mockResolvedValue({ videos: [] });
   });
 
-  it("displays student-friendly voice status without internal names and does NOT auto-generate", async () => {
+  it("hides developer script/segment controls and internal names", async () => {
     render(<MediaTeacherPanel lessonId="lesson-123" language="hi" />);
 
     await waitFor(() => {
-      expect(screen.getByText("Voice Narration Unavailable")).toBeInTheDocument();
+      expect(screen.getByText("Voice Unavailable")).toBeInTheDocument();
       expect(screen.getByText(/Voice narration is temporarily unavailable/i)).toBeInTheDocument();
     });
 
     const body = document.body.textContent || "";
-    for (const forbidden of ["Gemini", "GEMINI_API_KEY", "flash-tts", "Free-Tier", "Mithi", "Whisper", "D:\\EduMentorAI"]) {
+    for (const forbidden of [
+      "Build Teaching Script",
+      "Teaching Script Segments",
+      "Generate Audio & Video",
+      "Gemini",
+      "Mithi",
+      "Whisper",
+      "FFmpeg",
+      "D:\\EduMentorAI",
+    ]) {
       expect(body.toLowerCase()).not.toContain(forbidden.toLowerCase());
     }
-
     expect(mockCreateVideoJob).not.toHaveBeenCalled();
-    expect(mockBuildLessonScript).not.toHaveBeenCalled();
   });
 
-  it("builds script segments and triggers video job only on explicit button clicks", async () => {
-    mockBuildLessonScript.mockResolvedValue([
-      {
-        id: "seg-1",
-        lesson_id: "lesson-123",
-        order_idx: 0,
-        part_number: 1,
-        title: "Ohm's Law",
-        narration_text: "Welcome to Ohm's Law.",
-        caption_text: "Welcome to Ohm's Law.",
-        visual_type: "title_slide",
-        visual_description: "Title slide",
-        layout_type: "teacher_and_diagram",
-        avatar_expression: "happy",
-        avatar_gesture: "welcoming",
-        duration_estimate_sec: 12,
-        status: "script_ready",
-      },
-    ]);
+  it("starts video lesson in one click with friendly stage label", async () => {
     mockCreateVideoJob.mockResolvedValue({
       id: "job-1",
       lesson_id: "lesson-123",
       status: "queued",
       progress_pct: 5,
-      current_stage: "Queued",
+      current_stage: "Preparing your lesson",
       total_segments: 1,
       voice_id: "charvi",
       avatar_id: "ananya_2d",
@@ -107,13 +96,11 @@ describe("Phase 3 MediaTeacherPanel", () => {
     });
 
     render(<MediaTeacherPanel lessonId="lesson-123" language="en" />);
-
-    fireEvent.click(screen.getByRole("button", { name: /Build Teaching Script/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Teaching Script Segments \(1\)/i)).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: /Teacher Voice/i })).toHaveValue("charvi");
     });
+    fireEvent.click(screen.getByRole("button", { name: /Watch Video Lesson/i }));
 
-    fireEvent.click(screen.getByRole("button", { name: /Generate Audio & Video/i }));
     await waitFor(() => {
       expect(mockCreateVideoJob).toHaveBeenCalledWith({
         lesson_id: "lesson-123",
@@ -121,7 +108,7 @@ describe("Phase 3 MediaTeacherPanel", () => {
         avatar_id: "ananya_2d",
         language: "en",
       });
-      expect(screen.getByText(/Stage: Queued/i)).toBeInTheDocument();
+      expect(screen.getByText("Preparing your lesson")).toBeInTheDocument();
     });
   });
 });
